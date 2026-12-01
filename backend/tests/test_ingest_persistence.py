@@ -37,7 +37,7 @@ async def test_new_lead_is_created_and_queued(text):
     body = r.json()
     uuid.UUID(body["lead_id"])
     assert body["duplicate"] is False
-    assert body["pipeline_state"] == "QUEUED"
+    assert body["pipeline_state"] == "DONE"
     assert body["status"] is None
 
 
@@ -64,7 +64,7 @@ async def test_duplicate_returns_existing_lead_and_logs_event(text):
             )
         ).all()
     assert n == 1
-    assert stages == ["INGESTED", "DUPLICATE"]
+    assert stages == ["INGESTED", "LLM_ATTEMPT", "VALIDATION", "EXTRACTION", "DUPLICATE"]
 
 
 async def test_concurrent_identical_submissions_create_exactly_one_lead(text):

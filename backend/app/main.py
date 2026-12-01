@@ -1,0 +1,35 @@
+from fastapi import Depends, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import get_settings
+from app.db import get_session
+
+settings = get_settings()
+
+app = FastAPI(title="Lead Intake & Triage API", version=settings.app_version)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origin_list,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/api/health")
+async def health(session: AsyncSession = Depends(get_session)):
+    try:
+        await session.execute(text("SELECT 1"))
+        db_status = "ok"
+    except Exception:  # never leak connection details to the client
+        db_status = "error"
+
+    body = {
+        "status": "ok" if db_status == "ok" else "degraded",
+        "db": db_status,
+        "version": settings.app_version,
+    }
+    return JSONResponse(body, status_code=200 if db_status == "ok" else 503)

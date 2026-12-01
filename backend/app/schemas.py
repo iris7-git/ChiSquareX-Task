@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, StrictStr, field_validator
 
+from typing import Any
+
 Source = Literal["email", "form", "dm", "transcript", "api"]
 
 MAX_RAW_TEXT_CHARS = 10_000
@@ -58,3 +60,4 @@ class IngestAccepted(BaseModel):
     pipeline_state: str
     status: str | None
     message: str
+    extracted: dict[str, Any] | None = None

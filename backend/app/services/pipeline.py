@@ -11,7 +11,12 @@ from app.enrichment.service import Enricher, EnrichmentOutcome, degraded_outcome
 from app.extraction.chain import ExtractionChain, ExtractionOutcome
 from app.extraction.provider import LLMProvider
 from app.models import Lead, PipelineEvent
-from app.routing import AUTO_CONFIDENCE, GIBBERISH_CONFIDENCE, PIPELINE_FAILED_REASON, route
+from app.routing import (
+    AUTO_CONFIDENCE,
+    GIBBERISH_CONFIDENCE,
+    PIPELINE_FAILED_REASON,
+    route,
+)
 from app.trace import TraceEvent
 
 logger = logging.getLogger(__name__)

@@ -23,38 +23,54 @@ async def _cleanup():
         await s.commit()
 
 
-async def _new_lead() -> uuid.UUID:
+async def _new_lead(extra: str = "") -> uuid.UUID:
     async with SessionLocal() as s:
-        res = await ingest_lead(s, source="email", raw_text=f"{PREFIX} {uuid.uuid4()}", channel="api")
+        res = await ingest_lead(
+            s, source="email", raw_text=f"{PREFIX} {uuid.uuid4()} {extra}".strip(), channel="api"
+        )
     return res.lead_id
 
 
 async def _load(lead_id):
     async with SessionLocal() as s:
         lead = await s.get(Lead, lead_id)
-        stages = (
+        events = (
             await s.scalars(
-                select(PipelineEvent.stage)
+                select(PipelineEvent)
                 .where(PipelineEvent.lead_id == lead_id)
                 .order_by(PipelineEvent.created_at, PipelineEvent.id)
             )
         ).all()
-    return lead, list(stages)
+    return lead, events
 
 
-async def test_success_persists_extraction_enrichment_and_ordered_trace():
-    lead_id = await _new_lead()
-    enricher = ScriptedEnricher(EnrichmentResult(domain_valid=True, website_live=True))
+async def test_auto_qualified_lead_is_persisted_with_full_ordered_trace():
+    lead_id = await _new_lead("reach me at neha@freightpulse.com")
     result = await process_lead(
-        lead_id, provider=ScriptedProvider([valid_json(confidence_score=0.9)]), enricher=enricher
+        lead_id,
+        provider=ScriptedProvider([valid_json(email="neha@freightpulse.com")]),
+        enricher=ScriptedEnricher(EnrichmentResult(domain_valid=True)),
     )
-    assert result.pipeline_state == "DONE"
-    lead, stages = await _load(lead_id)
-    assert lead.pipeline_state == "DONE" and lead.status is None
-    assert lead.extracted["intent"] == "SALES" and lead.confidence_score == 0.9
-    assert lead.enrichment["domain_valid"] is True and lead.enrichment["website_live"] is True
-    assert stages == ["INGESTED", "LLM_ATTEMPT", "VALIDATION", "EXTRACTION", "ENRICHMENT"]
-    assert len(enricher.calls) == 1
+    assert (result.pipeline_state, result.status) == ("DONE", "AUTO_QUALIFIED")
+    lead, events = await _load(lead_id)
+    assert lead.status == "AUTO_QUALIFIED" and lead.routing_reason.startswith("Auto-qualified")
+    assert lead.extracted["email"] == "neha@freightpulse.com"
+    assert [e.stage for e in events] == [
+        "INGESTED", "LLM_ATTEMPT", "VALIDATION", "EXTRACTION", "ENRICHMENT", "ROUTING",
+    ]
+    routing = events[-1].detail
+    assert routing["rule"] == "AUTO_EMAIL_VERIFIED" and routing["status"] == "AUTO_QUALIFIED"
+
+
+async def test_no_email_lead_goes_to_review_with_reason_persisted():
+    lead_id = await _new_lead()
+    result = await process_lead(
+        lead_id, provider=ScriptedProvider([valid_json()]), enricher=ScriptedEnricher()
+    )
+    assert result.status == "NEEDS_REVIEW"
+    lead, events = await _load(lead_id)
+    assert lead.status == "NEEDS_REVIEW" and "No contact email" in lead.routing_reason
+    assert events[-1].stage == "ROUTING" and events[-1].detail["rule"] == "REVIEW_NO_CONTACT_EMAIL"
 
 
 async def test_claim_is_idempotent_second_call_does_nothing():
@@ -67,39 +83,47 @@ async def test_claim_is_idempotent_second_call_does_nothing():
     assert len(prov.calls) == 1 and len(enricher.calls) == 1
 
 
-async def test_total_llm_failure_persists_safe_default_and_still_enriches():
+async def test_llm_outage_routes_to_review_not_rejected():
     lead_id = await _new_lead()
     result = await process_lead(
         lead_id, provider=ScriptedProvider(["bad", "bad", "bad"]), enricher=ScriptedEnricher()
     )
     assert result.pipeline_state == "DONE" and result.used_safe_default
-    lead, stages = await _load(lead_id)
+    assert result.status == "NEEDS_REVIEW"  # the outage guard: NOT REJECTED
+    lead, events = await _load(lead_id)
     assert lead.extracted["intent"] == "UNKNOWN" and lead.confidence_score == 0.0
-    assert stages[-2:] == ["EXTRACTION", "ENRICHMENT"]
+    assert "unavailable" in lead.routing_reason
+    assert events[-1].detail["rule"] == "EXTRACTION_FAILED"
 
 
-async def test_enricher_crash_degrades_but_keeps_the_lead_and_extraction():
+async def test_enricher_crash_degrades_but_still_routes():
     lead_id = await _new_lead()
     result = await process_lead(
         lead_id,
         provider=ScriptedProvider([valid_json()]),
         enricher=ScriptedEnricher(raises=RuntimeError("dns exploded")),
     )
-    assert result.pipeline_state == "DONE"
-    lead, stages = await _load(lead_id)
-    assert lead.extracted["intent"] == "SALES"
+    assert result.pipeline_state == "DONE" and result.status == "NEEDS_REVIEW"
+    lead, events = await _load(lead_id)
     assert lead.enrichment["enrichment_errors"] == ["ENRICHMENT_INTERNAL_ERROR"]
-    assert stages[-1] == "ENRICHMENT"
+    assert events[-1].stage == "ROUTING"
 
 
-async def test_unexpected_crash_marks_failed_without_raising(monkeypatch):
+async def test_unexpected_crash_marks_failed_but_still_gets_a_status():
     async def boom(self, raw_text):
         raise RuntimeError("kaboom")
 
-    monkeypatch.setattr(ExtractionChain, "run", boom)
-    lead_id = await _new_lead()
-    result = await process_lead(lead_id, provider=ScriptedProvider([]), enricher=ScriptedEnricher())
-    assert result.pipeline_state == "FAILED"
-    lead, stages = await _load(lead_id)
-    assert lead.pipeline_state == "FAILED"
-    assert stages == ["INGESTED", "PIPELINE_ERROR"]
+    import pytest
+
+    mp = pytest.MonkeyPatch()
+    mp.setattr(ExtractionChain, "run", boom)
+    try:
+        lead_id = await _new_lead()
+        result = await process_lead(lead_id, provider=ScriptedProvider([]), enricher=ScriptedEnricher())
+    finally:
+        mp.undo()
+    assert (result.pipeline_state, result.status) == ("FAILED", "NEEDS_REVIEW")
+    lead, events = await _load(lead_id)
+    assert lead.pipeline_state == "FAILED" and lead.status == "NEEDS_REVIEW"
+    assert lead.routing_reason and "internal error" in lead.routing_reason
+    assert [e.stage for e in events] == ["INGESTED", "PIPELINE_ERROR", "ROUTING"]

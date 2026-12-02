@@ -2,7 +2,6 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from app.trace import TraceEvent
 
 from pydantic import ValidationError
 
@@ -14,6 +13,7 @@ from app.extraction.prompt import (
 )
 from app.extraction.provider import LLMProvider, ProviderError, ProviderErrorKind
 from app.extraction.schema import ExtractedLead, parse_llm_output, safe_default
+from app.trace import TraceEvent
 
 logger = logging.getLogger(__name__)
 

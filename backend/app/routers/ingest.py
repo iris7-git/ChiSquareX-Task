@@ -4,10 +4,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.enrichment.service import Enricher, get_enricher
-
 from app.background import spawn
 from app.db import get_session
+from app.enrichment.service import Enricher, get_enricher
 from app.extraction.provider import LLMProvider, get_llm_provider
 from app.schemas import IngestAccepted, IngestRequest
 from app.services.ingest import ingest_lead
@@ -22,7 +21,7 @@ async def ingest(
     response: Response,
     session: Annotated[AsyncSession, Depends(get_session)],
     provider: Annotated[LLMProvider, Depends(get_llm_provider)],
-    enricher: Enricher = Depends(get_enricher),
+    enricher: Annotated[Enricher, Depends(get_enricher)],
 ):
     result = await ingest_lead(
         session,

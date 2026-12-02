@@ -46,7 +46,7 @@ async def check_domain_mail(domain: str, *, resolver: Any = None, lifetime: floa
 
     try:
         res = resolver or _get_resolver()
-    except Exception as exc:  # e.g. NoResolverConfiguration
+    except Exception as exc:  # noqa: BLE001 # e.g. NoResolverConfiguration
         return done(False, DNS_ERROR, error=type(exc).__name__)
 
     try:

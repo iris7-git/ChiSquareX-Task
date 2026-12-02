@@ -1,11 +1,37 @@
+import base64
 import uuid
 from dataclasses import dataclass
-from typing import Any
+from datetime import datetime
+from typing import Any, Literal
 
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Lead
+from app.models import Lead, PipelineEvent
+from app.schemas_leads import LeadDetail, LeadList, LeadListItem, TraceEventOut
+
+StatusFilter = Literal["ALL", "AUTO_QUALIFIED", "NEEDS_REVIEW", "APPROVED", "REJECTED"]
+COUNT_KEYS = ("ALL", "AUTO_QUALIFIED", "NEEDS_REVIEW", "APPROVED", "REJECTED")
+
+
+class InvalidCursor(ValueError):
+    pass
+
+
+def encode_cursor(created_at: datetime, lead_id: uuid.UUID) -> str:
+    return base64.urlsafe_b64encode(f"{created_at.isoformat()}|{lead_id}".encode()).decode()
+
+
+def decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
+    try:
+        raw = base64.urlsafe_b64decode(cursor.encode()).decode()
+        ts_s, id_s = raw.split("|")
+        ts = datetime.fromisoformat(ts_s)
+        if ts.tzinfo is None:
+            raise ValueError("naive timestamp")
+        return ts, uuid.UUID(id_s)
+    except ValueError as exc:  # also covers binascii.Error and UnicodeDecodeError
+        raise InvalidCursor("invalid cursor") from exc
 
 
 @dataclass(frozen=True)
@@ -26,3 +52,70 @@ async def get_snapshot(session: AsyncSession, lead_id: uuid.UUID) -> LeadSnapsho
         )
     ).first()
     return LeadSnapshot(*row) if row else None
+
+
+async def list_leads(
+    session: AsyncSession, *, status: StatusFilter, limit: int, cursor: str | None
+) -> LeadList:
+    """Keyset pagination over (created_at DESC, id DESC): stable while new leads arrive,
+    no OFFSET scans. Rows still in flight (status NULL) only appear under ALL."""
+    stmt = (
+        select(
+            Lead.id, Lead.created_at, Lead.source, Lead.status, Lead.pipeline_state,
+            Lead.extracted, Lead.confidence_score, Lead.routing_reason,
+        )
+        .order_by(Lead.created_at.desc(), Lead.id.desc())
+        .limit(limit + 1)
+    )
+    if status != "ALL":
+        stmt = stmt.where(Lead.status == status)
+    if cursor:
+        ts, cid = decode_cursor(cursor)
+        stmt = stmt.where(or_(Lead.created_at < ts, and_(Lead.created_at == ts, Lead.id < cid)))
+
+    rows = (await session.execute(stmt)).all()
+    page = rows[:limit]
+    next_cursor = encode_cursor(page[-1].created_at, page[-1].id) if len(rows) > limit else None
+
+    items = []
+    for r in page:
+        ex = r.extracted or {}
+        items.append(
+            LeadListItem(
+                id=str(r.id), created_at=r.created_at, source=r.source, status=r.status,
+                pipeline_state=r.pipeline_state, intent=ex.get("intent"), urgency=ex.get("urgency"),
+                confidence_score=r.confidence_score, contact_name=ex.get("contact_name"),
+                email=ex.get("email"), company_name=ex.get("company_name"),
+                summary=ex.get("summary"), routing_reason=r.routing_reason,
+            )
+        )
+
+    counts = dict.fromkeys(COUNT_KEYS, 0)
+    for st, n in (await session.execute(select(Lead.status, func.count()).group_by(Lead.status))).all():
+        counts["ALL"] += n
+        if st is not None:
+            counts[st] = n
+    return LeadList(items=items, next_cursor=next_cursor, counts=counts)
+
+
+async def get_lead_detail(session: AsyncSession, lead_id: uuid.UUID) -> LeadDetail | None:
+    lead = await session.get(Lead, lead_id)
+    if lead is None:
+        return None
+    events = (
+        await session.scalars(
+            select(PipelineEvent)
+            .where(PipelineEvent.lead_id == lead_id)
+            .order_by(PipelineEvent.created_at, PipelineEvent.id)  # same-transaction events share a timestamp
+        )
+    ).all()
+    return LeadDetail(
+        id=str(lead.id), created_at=lead.created_at, updated_at=lead.updated_at, source=lead.source,
+        external_id=lead.external_id, raw_text=lead.raw_text, status=lead.status,
+        pipeline_state=lead.pipeline_state, extracted=lead.extracted, enrichment=lead.enrichment,
+        confidence_score=lead.confidence_score, routing_reason=lead.routing_reason,
+        events=[
+            TraceEventOut(id=e.id, stage=e.stage, ok=e.ok, detail=e.detail, created_at=e.created_at)
+            for e in events
+        ],
+    )

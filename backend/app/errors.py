@@ -24,3 +24,22 @@ async def validation_error_handler(_request: Request, exc: RequestValidationErro
             "details": [_describe(e) for e in exc.errors()],
         },
     )
+
+class ApiError(Exception):
+    """Raise for expected client errors that should use our JSON error shape."""
+
+    def __init__(
+        self, status_code: int, error: str, message: str, details: list[dict[str, str]] | None = None
+    ):
+        super().__init__(message)
+        self.status_code = status_code
+        self.error = error
+        self.message = message
+        self.details = details
+
+
+async def api_error_handler(_request: Request, exc: ApiError):
+    content: dict = {"error": exc.error, "message": exc.message}
+    if exc.details:
+        content["details"] = exc.details
+    return JSONResponse(status_code=exc.status_code, content=content)

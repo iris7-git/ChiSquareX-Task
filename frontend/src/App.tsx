@@ -1,37 +1,56 @@
-import { useEffect, useState } from "react";
-
-const API_URL = import.meta.env.VITE_API_URL as string;
-
-type Health = { status: string; db: string; version: string };
-type State =
-  | { kind: "loading" }
-  | { kind: "ok"; data: Health }
-  | { kind: "error"; message: string };
+import { useCallback, useMemo } from "react";
+import { HealthBanner } from "./components/HealthBanner";
+import { LeadDrawer } from "./components/LeadDrawer";
+import { LeadTable } from "./components/LeadTable";
+import { StatusTabs } from "./components/StatusTabs";
+import { SubmitCard } from "./components/SubmitCard";
+import { describeError } from "./lib/api";
+import { dedupeById } from "./lib/format";
+import { useLeadsList } from "./lib/hooks";
+import { useUrlState } from "./lib/useUrlState";
 
 export default function App() {
-  const [state, setState] = useState<State>({ kind: "loading" });
+  const [url, setUrl] = useUrlState();
+  const list = useLeadsList(url.status);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch(`${API_URL}/api/health`, { signal: controller.signal })
-      .then(async (r) => {
-        const data = (await r.json()) as Health;
-        setState(r.ok ? { kind: "ok", data } : { kind: "error", message: `DB: ${data.db}` });
-      })
-      .catch((e: Error) => {
-        if (e.name !== "AbortError") setState({ kind: "error", message: e.message });
-      });
-    return () => controller.abort();
-  }, []);
+  const items = useMemo(() => dedupeById(list.data?.pages.flatMap((p) => p.items) ?? []), [list.data]);
+  const counts = list.data?.pages[0]?.counts;
+
+  const openLead = useCallback((id: string) => setUrl({ lead: id }), [setUrl]);
+  const closeLead = useCallback(() => setUrl({ lead: null }), [setUrl]);
 
   return (
-    <main className="mx-auto max-w-xl p-8">
-      <h1 className="text-2xl font-semibold">Lead Intake & Triage</h1>
-      <p className="mt-4 text-sm text-gray-600">
-        {state.kind === "loading" && "Connecting to backend (it may be waking up)…"}
-        {state.kind === "ok" && `Backend ${state.data.status} · DB ${state.data.db} · v${state.data.version}`}
-        {state.kind === "error" && `Backend unreachable: ${state.message}`}
-      </p>
-    </main>
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3">
+          <h1 className="text-xl font-semibold">Lead Intake &amp; Triage</h1>
+          <HealthBanner />
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl space-y-6 p-4">
+        <SubmitCard onSubmitted={openLead} />
+        {/* Stage 7: bulk CSV upload card goes here */}
+
+        <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
+            <StatusTabs value={url.status} counts={counts} onChange={(status) => setUrl({ status })} />
+            {/* Stage 8: Export CSV (active filtered view) goes here */}
+          </div>
+          <LeadTable
+            items={items}
+            selectedId={url.lead}
+            onSelect={openLead}
+            isLoading={list.isPending}
+            errorMessage={list.isError ? describeError(list.error) : null}
+            hasMore={list.hasNextPage}
+            loadingMore={list.isFetchingNextPage}
+            onLoadMore={() => void list.fetchNextPage()}
+          />
+        </section>
+      </main>
+
+      <LeadDrawer leadId={url.lead} onClose={closeLead} />
+    </div>
   );
 }

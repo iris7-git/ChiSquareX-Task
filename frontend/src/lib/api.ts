@@ -1,0 +1,99 @@
+import type {
+  Health, LeadDetail, LeadList, StatusFilter, SubmitBody, SubmitResponse,
+} from "./types";
+
+const API_URL = ((import.meta.env.VITE_API_URL as string | undefined) ?? "").replace(/\/+$/, "");
+
+export interface ApiErrorDetail {
+  field: string;
+  message: string;
+}
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  details: ApiErrorDetail[];
+
+  constructor(status: number, code: string, message: string, details: ApiErrorDetail[] = []) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+async function rawFetch(path: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(`${API_URL}${path}`, init);
+  } catch (e) {
+    if (e instanceof DOMException) {
+      if (e.name === "AbortError") throw e;
+      if (e.name === "TimeoutError") {
+        throw new ApiError(
+          0, "timeout",
+          "The server took too long to answer. The lead may still finish processing; check the table shortly.",
+        );
+      }
+    }
+    throw new ApiError(0, "network", "Cannot reach the server. It may be waking up; try again in a moment.");
+  }
+}
+
+async function toApiError(res: Response): Promise<ApiError> {
+  try {
+    const body = (await res.json()) as { error?: string; message?: string; details?: ApiErrorDetail[] };
+    return new ApiError(
+      res.status, body.error ?? "http_error", body.message ?? `Request failed (${res.status})`, body.details ?? [],
+    );
+  } catch {
+    return new ApiError(res.status, "http_error", `Request failed (${res.status})`);
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await rawFetch(path, init);
+  if (res.ok) return (await res.json()) as T;
+  throw await toApiError(res);
+}
+
+function timeoutSignal(ms: number): AbortSignal | undefined {
+  return typeof AbortSignal !== "undefined" && "timeout" in AbortSignal ? AbortSignal.timeout(ms) : undefined;
+}
+
+export function describeError(e: unknown): string {
+  if (e instanceof ApiError) {
+    return e.details.length ? e.details.map((d) => `${d.field}: ${d.message}`).join("; ") : e.message;
+  }
+  return e instanceof Error ? e.message : "Something went wrong";
+}
+
+export const api = {
+  async health(signal?: AbortSignal): Promise<Health> {
+    const res = await rawFetch("/api/health", { signal });
+    if (res.ok || res.status === 503) return (await res.json()) as Health; // 503 body says what is degraded
+    throw await toApiError(res);
+  },
+
+  listLeads(
+    params: { status: StatusFilter; cursor?: string; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<LeadList> {
+    const q = new URLSearchParams({ status: params.status, limit: String(params.limit ?? 25) });
+    if (params.cursor) q.set("cursor", params.cursor);
+    return request<LeadList>(`/api/leads?${q.toString()}`, { signal });
+  },
+
+  getLead(id: string, signal?: AbortSignal): Promise<LeadDetail> {
+    return request<LeadDetail>(`/api/leads/${encodeURIComponent(id)}`, { signal });
+  },
+
+  submitLead(body: SubmitBody): Promise<SubmitResponse> {
+    return request<SubmitResponse>("/api/leads", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: timeoutSignal(90_000), // server finishes within ~45 s; don't hang forever beyond that
+    });
+  },
+};

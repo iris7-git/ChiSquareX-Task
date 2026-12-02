@@ -7,7 +7,11 @@ from typing import Any
 from pydantic import ValidationError
 
 from app.extraction.grounding import ground
-from app.extraction.prompt import SYSTEM_INSTRUCTION, build_repair_prompt, build_user_prompt
+from app.extraction.prompt import (
+    SYSTEM_INSTRUCTION,
+    build_repair_prompt,
+    build_user_prompt,
+)
 from app.extraction.provider import LLMProvider, ProviderError, ProviderErrorKind
 from app.extraction.schema import ExtractedLead, parse_llm_output, safe_default
 
@@ -171,7 +175,7 @@ class ExtractionChain:
             )
         except ProviderError as exc:
             error = exc
-        except Exception as exc:  # a misbehaving provider must not break the chain
+        except Exception as exc: # noqa: BLE001  # a misbehaving provider must not break the chain
             error = ProviderError(ProviderErrorKind.UNKNOWN, type(exc).__name__)
         latency_ms = int((self._clock() - t0) * 1000)
 

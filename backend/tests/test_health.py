@@ -1,5 +1,4 @@
 import httpx
-import pytest
 
 from app.db import get_session
 from app.main import app

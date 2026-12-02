@@ -2,7 +2,6 @@ import asyncio
 from logging.config import fileConfig
 
 from alembic import context
-
 from app.db import engine
 from app.models import Base
 

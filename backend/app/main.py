@@ -1,8 +1,11 @@
+from typing import Annotated
+
 from fastapi import Depends, FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -26,11 +29,11 @@ app.include_router(ingest.router)
 
 
 @app.get("/api/health")
-async def health(session: AsyncSession = Depends(get_session)):
+async def health(session: Annotated[AsyncSession, Depends(get_session)]):
     try:
         await session.execute(text("SELECT 1"))
         db_status = "ok"
-    except Exception:  # never leak connection details to the client
+    except (SQLAlchemyError, OSError):  # never leak connection details to the client
         db_status = "error"
 
     body = {

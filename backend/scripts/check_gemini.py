@@ -4,6 +4,7 @@ import asyncio
 import sys
 
 from google import genai
+from google.genai.errors import APIError
 
 from app.config import get_settings
 
@@ -21,7 +22,7 @@ async def main() -> int:
         async for m in await client.aio.models.list():
             if "flash" in (m.name or "") and "generateContent" in (m.supported_actions or []):
                 print("  ", m.name)
-    except Exception as exc:
+    except APIError as exc:
         print("  list failed:", type(exc).__name__, str(exc)[:200])
 
     print("\nConfigured models:")
@@ -32,7 +33,7 @@ async def main() -> int:
                 timeout=20,
             )
             print(f"  {model}: OK -> {(r.text or '').strip()[:40]!r}")
-        except Exception as exc:
+        except APIError as exc:
             code = getattr(exc, "code", "")
             print(f"  {model}: FAILED {type(exc).__name__} {code} {str(exc)[:160]}")
     return 0

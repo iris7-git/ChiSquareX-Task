@@ -1,4 +1,10 @@
-from app.extraction.prompt import END, REPAIR_MARKER, START, build_repair_prompt, build_user_prompt
+from app.extraction.prompt import (
+    END,
+    REPAIR_MARKER,
+    START,
+    build_repair_prompt,
+    build_user_prompt,
+)
 
 
 def test_text_is_wrapped_once():

@@ -1,8 +1,6 @@
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, StrictStr, field_validator
-
-from typing import Any
 
 Source = Literal["email", "form", "dm", "transcript", "api"]
 

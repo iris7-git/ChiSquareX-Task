@@ -27,8 +27,7 @@ def normalize_domain(value: str) -> str | None:
     v = v.rsplit("@", 1)[-1]  # drop userinfo
     v = v.split(":", 1)[0]  # drop port
     v = v.rstrip(".")
-    if v.startswith("www."):
-        v = v[4:]
+    v = v.removeprefix("www.")
     if len(v) > 253 or not _DOMAIN_RE.fullmatch(v):
         return None
     return v

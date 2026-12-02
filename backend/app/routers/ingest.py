@@ -1,4 +1,5 @@
 import asyncio
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,8 +18,8 @@ router = APIRouter(prefix="/api")
 async def ingest(
     payload: IngestRequest,
     response: Response,
-    session: AsyncSession = Depends(get_session),
-    provider: LLMProvider = Depends(get_llm_provider),
+    session: Annotated[AsyncSession, Depends(get_session)],
+    provider: Annotated[LLMProvider, Depends(get_llm_provider)],
 ):
     result = await ingest_lead(
         session,

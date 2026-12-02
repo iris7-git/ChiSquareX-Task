@@ -125,12 +125,12 @@ class GeminiProvider:
                 raise ProviderError(ProviderErrorKind.TIMEOUT, f"no response in {timeout_s:.0f}s") from None
             except genai_errors.APIError as exc:
                 raise _classify(exc, self._api_key) from None
-            except Exception as exc:  # connection resets, DNS, SDK internals
+            except Exception as exc: # noqa: BLE001  # connection resets, DNS, SDK internals
                 raise ProviderError(ProviderErrorKind.NETWORK, type(exc).__name__) from None
 
         try:
             text = resp.text
-        except Exception:
+        except Exception: # noqa: BLE001
             text = None
         if not text or not text.strip():
             raise ProviderError(ProviderErrorKind.BLOCKED_OR_EMPTY, "model returned no text")

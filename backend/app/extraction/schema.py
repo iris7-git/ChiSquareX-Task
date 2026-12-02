@@ -71,7 +71,7 @@ def parse_llm_output(text: str) -> ExtractedLead:
     cleaned = _FENCE_RE.sub("", text.strip())
     data = json.loads(cleaned)
     if not isinstance(data, dict):
-        raise ValueError("top-level JSON value must be an object")
+        raise ValueError("top-level JSON value must be an object") # noqa: TRY004
     return ExtractedLead.model_validate(data)
 
 

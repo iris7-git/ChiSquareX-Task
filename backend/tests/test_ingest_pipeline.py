@@ -37,6 +37,8 @@ async def test_ingest_returns_extracted_object():
     assert r.status_code == 201 and body["pipeline_state"] == "DONE" and body["status"] is None
     assert body["extracted"]["intent"] == "PARTNERSHIP"
     assert "missing_fields" in body["extracted"]
+    assert body["enrichment"]["domain_valid"] is False  # ScriptedEnricher default: nothing checked
+    assert body["enrichment"]["enrichment_errors"] == []
 
 
 async def test_duplicate_does_not_call_the_llm_again():

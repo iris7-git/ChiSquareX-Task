@@ -7,6 +7,7 @@ from sqlalchemy import update
 
 from app.config import get_settings
 from app.db import SessionLocal
+from app.enrichment.service import Enricher, EnrichmentOutcome, degraded_outcome
 from app.extraction.chain import ExtractionChain, ExtractionOutcome
 from app.extraction.provider import LLMProvider
 from app.models import Lead, PipelineEvent
@@ -21,11 +22,11 @@ class PipelineResult:
     status: str | None
     extracted: dict[str, Any] | None
     used_safe_default: bool
+    enrichment: dict[str, Any] | None = None
 
 
 async def _claim(lead_id: uuid.UUID) -> str | None:
-    """QUEUED -> PROCESSING atomically. Returns raw_text if we won the claim, else None.
-    Idempotent: a second caller (retry, startup re-queue) gets None and does nothing."""
+    """QUEUED -> PROCESSING atomically. Returns raw_text if we won the claim, else None."""
     async with SessionLocal() as s:
         row = (
             await s.execute(
@@ -39,24 +40,28 @@ async def _claim(lead_id: uuid.UUID) -> str | None:
     return row.raw_text if row else None
 
 
-async def _persist_success(lead_id: uuid.UUID, outcome: ExtractionOutcome) -> PipelineResult:
-    data = outcome.extracted.model_dump(mode="json")
+async def _persist_success(
+    lead_id: uuid.UUID, outcome: ExtractionOutcome, enrichment: EnrichmentOutcome
+) -> PipelineResult:
+    extracted = outcome.extracted.model_dump(mode="json")
+    enriched = enrichment.result.model_dump(mode="json")
     async with SessionLocal() as s:
         s.add_all(
             PipelineEvent(lead_id=lead_id, stage=e.stage, ok=e.ok, detail=e.detail)
-            for e in outcome.events
+            for e in [*outcome.events, *enrichment.events]
         )
         await s.execute(
             update(Lead)
             .where(Lead.id == lead_id)
             .values(
-                extracted=data,
+                extracted=extracted,
                 confidence_score=outcome.extracted.confidence_score,
+                enrichment=enriched,
                 pipeline_state="DONE",
             )
         )
         await s.commit()
-    return PipelineResult(lead_id, "DONE", None, data, outcome.used_safe_default)
+    return PipelineResult(lead_id, "DONE", None, extracted, outcome.used_safe_default, enriched)
 
 
 async def _mark_failed(lead_id: uuid.UUID, exc: Exception) -> None:
@@ -76,11 +81,12 @@ async def _mark_failed(lead_id: uuid.UUID, exc: Exception) -> None:
         logger.exception("could not mark lead %s as FAILED", lead_id)
 
 
-async def process_lead(lead_id: uuid.UUID, *, provider: LLMProvider) -> PipelineResult | None:
-    """The one pipeline function every channel calls. Stage 2: extraction only.
-    Later stages append enrichment, routing and delivery here.
-
-    No DB connection is held while waiting on the LLM. Never raises for operational errors."""
+async def process_lead(
+    lead_id: uuid.UUID, *, provider: LLMProvider, enricher: Enricher
+) -> PipelineResult | None:
+    """The one pipeline function every channel calls.
+    claim -> extract -> enrich -> persist (Stage 4 adds routing, Stage 6 delivery).
+    No DB connection is held during the LLM or network calls. Never raises operationally."""
     raw_text = await _claim(lead_id)
     if raw_text is None:
         return None
@@ -95,7 +101,12 @@ async def process_lead(lead_id: uuid.UUID, *, provider: LLMProvider) -> Pipeline
             total_budget_s=s.gemini_total_budget_s,
         )
         outcome = await chain.run(raw_text)
-        return await _persist_success(lead_id, outcome)
+        try:
+            enrichment = await enricher.enrich(outcome.extracted)
+        except Exception:  # enrichment must never cost us the extraction we already paid for
+            logger.exception("enricher raised for lead %s", lead_id)
+            enrichment = degraded_outcome()
+        return await _persist_success(lead_id, outcome, enrichment)
     except Exception as exc:
         logger.exception("pipeline failed for lead %s", lead_id)
         await _mark_failed(lead_id, exc)

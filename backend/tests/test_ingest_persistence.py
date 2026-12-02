@@ -64,7 +64,7 @@ async def test_duplicate_returns_existing_lead_and_logs_event(text):
             )
         ).all()
     assert n == 1
-    assert stages == ["INGESTED", "LLM_ATTEMPT", "VALIDATION", "EXTRACTION", "DUPLICATE"]
+    assert stages == ["INGESTED", "LLM_ATTEMPT", "VALIDATION", "EXTRACTION", "ENRICHMENT", "DUPLICATE"]
 
 
 async def test_concurrent_identical_submissions_create_exactly_one_lead(text):

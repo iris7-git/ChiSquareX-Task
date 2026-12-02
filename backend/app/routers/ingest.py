@@ -4,6 +4,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.enrichment.service import Enricher, get_enricher
+
 from app.background import spawn
 from app.db import get_session
 from app.extraction.provider import LLMProvider, get_llm_provider
@@ -20,6 +22,7 @@ async def ingest(
     response: Response,
     session: Annotated[AsyncSession, Depends(get_session)],
     provider: Annotated[LLMProvider, Depends(get_llm_provider)],
+    enricher: Enricher = Depends(get_enricher),
 ):
     result = await ingest_lead(
         session,
@@ -42,7 +45,7 @@ async def ingest(
     response.status_code = 201
     # The pipeline runs as its own task and we await it through shield(): if the client
     # disconnects, this request is cancelled but the pipeline still finishes its DB writes.
-    outcome = await asyncio.shield(spawn(process_lead(result.lead_id, provider=provider)))
+    outcome = await asyncio.shield(spawn(process_lead(result.lead_id, provider=provider, enricher=enricher)))
 
     if outcome is None:  # another worker already claimed it
         return IngestAccepted(
@@ -58,6 +61,7 @@ async def ingest(
         pipeline_state=outcome.pipeline_state,
         status=outcome.status,
         extracted=outcome.extracted,
+        enrichment=outcome.enrichment,
         message=(
             "Lead extracted. Routing is not implemented yet (status is null)."
             if outcome.pipeline_state == "DONE"

@@ -60,3 +60,4 @@ class IngestAccepted(BaseModel):
     message: str
     extracted: dict[str, Any] | None = None
     enrichment: dict[str, Any] | None = None
+    routing_reason: str | None = None

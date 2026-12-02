@@ -53,6 +53,9 @@ class Lead(Base):
         ),
         Index("ix_leads_status_created", "status", "created_at"),
         Index("ix_leads_external_id", "external_id"),
+        CheckConstraint(
+            "pipeline_state <> 'DONE' OR status IS NOT NULL", name="leads_done_has_status"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(

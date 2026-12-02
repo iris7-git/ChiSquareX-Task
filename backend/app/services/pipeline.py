@@ -11,6 +11,8 @@ from app.enrichment.service import Enricher, EnrichmentOutcome, degraded_outcome
 from app.extraction.chain import ExtractionChain, ExtractionOutcome
 from app.extraction.provider import LLMProvider
 from app.models import Lead, PipelineEvent
+from app.routing import AUTO_CONFIDENCE, GIBBERISH_CONFIDENCE, PIPELINE_FAILED_REASON, route
+from app.trace import TraceEvent
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +25,7 @@ class PipelineResult:
     extracted: dict[str, Any] | None
     used_safe_default: bool
     enrichment: dict[str, Any] | None = None
+    routing_reason: str | None = None
 
 
 async def _claim(lead_id: uuid.UUID) -> str | None:
@@ -43,12 +46,27 @@ async def _claim(lead_id: uuid.UUID) -> str | None:
 async def _persist_success(
     lead_id: uuid.UUID, outcome: ExtractionOutcome, enrichment: EnrichmentOutcome
 ) -> PipelineResult:
+    decision = route(
+        outcome.extracted, enrichment.result, extraction_failed=outcome.used_safe_default
+    )
+    routing_event = TraceEvent(
+        "ROUTING",
+        True,
+        {
+            "status": decision.status,
+            "rule": decision.rule,
+            "reason": decision.reason,
+            "blockers": list(decision.blockers),
+            "extraction_failed": outcome.used_safe_default,
+            "thresholds": {"auto_confidence": AUTO_CONFIDENCE, "gibberish_confidence": GIBBERISH_CONFIDENCE},
+        },
+    )
     extracted = outcome.extracted.model_dump(mode="json")
     enriched = enrichment.result.model_dump(mode="json")
     async with SessionLocal() as s:
         s.add_all(
             PipelineEvent(lead_id=lead_id, stage=e.stage, ok=e.ok, detail=e.detail)
-            for e in [*outcome.events, *enrichment.events]
+            for e in [*outcome.events, *enrichment.events, routing_event]
         )
         await s.execute(
             update(Lead)
@@ -57,25 +75,43 @@ async def _persist_success(
                 extracted=extracted,
                 confidence_score=outcome.extracted.confidence_score,
                 enrichment=enriched,
+                status=decision.status,
+                routing_reason=decision.reason,
                 pipeline_state="DONE",
             )
         )
         await s.commit()
-    return PipelineResult(lead_id, "DONE", None, extracted, outcome.used_safe_default, enriched)
+    return PipelineResult(
+        lead_id, "DONE", decision.status, extracted, outcome.used_safe_default, enriched, decision.reason
+    )
 
 
 async def _mark_failed(lead_id: uuid.UUID, exc: Exception) -> None:
+    """Our own bug (not an LLM/network problem). The lead is kept, flagged, and visible to a human."""
     try:
         async with SessionLocal() as s:
-            s.add(
-                PipelineEvent(
-                    lead_id=lead_id,
-                    stage="PIPELINE_ERROR",
-                    ok=False,
-                    detail={"error_type": type(exc).__name__},
+            s.add_all(
+                [
+                    PipelineEvent(
+                        lead_id=lead_id, stage="PIPELINE_ERROR", ok=False,
+                        detail={"error_type": type(exc).__name__},
+                    ),
+                    PipelineEvent(
+                        lead_id=lead_id, stage="ROUTING", ok=False,
+                        detail={
+                            "status": "NEEDS_REVIEW", "rule": "PIPELINE_FAILED",
+                            "reason": PIPELINE_FAILED_REASON, "blockers": [],
+                        },
+                    ),
+                ]
+            )
+            await s.execute(
+                update(Lead)
+                .where(Lead.id == lead_id)
+                .values(
+                    pipeline_state="FAILED", status="NEEDS_REVIEW", routing_reason=PIPELINE_FAILED_REASON
                 )
             )
-            await s.execute(update(Lead).where(Lead.id == lead_id).values(pipeline_state="FAILED"))
             await s.commit()
     except Exception:
         logger.exception("could not mark lead %s as FAILED", lead_id)
@@ -85,7 +121,7 @@ async def process_lead(
     lead_id: uuid.UUID, *, provider: LLMProvider, enricher: Enricher
 ) -> PipelineResult | None:
     """The one pipeline function every channel calls.
-    claim -> extract -> enrich -> persist (Stage 4 adds routing, Stage 6 delivery).
+    claim -> extract -> enrich -> route -> persist (Stage 6 adds delivery).
     No DB connection is held during the LLM or network calls. Never raises operationally."""
     raw_text = await _claim(lead_id)
     if raw_text is None:
@@ -110,4 +146,6 @@ async def process_lead(
     except Exception as exc:
         logger.exception("pipeline failed for lead %s", lead_id)
         await _mark_failed(lead_id, exc)
-        return PipelineResult(lead_id, "FAILED", None, None, False)
+        return PipelineResult(
+            lead_id, "FAILED", "NEEDS_REVIEW", None, False, None, PIPELINE_FAILED_REASON
+        )

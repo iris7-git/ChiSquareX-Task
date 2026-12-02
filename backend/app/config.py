@@ -26,6 +26,13 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
 
+        # --- Stage 3: enrichment ---
+    enrichment_website_timeout_s: float = 5.0
+    enrichment_dns_timeout_s: float = 3.0
+    enrichment_max_concurrency: int = 5
+    enrichment_cache_ttl_s: float = 600.0
+    enrichment_user_agent: str = "LeadTriageBot/1.0 (inbound lead website verification)"
+
 
 @lru_cache
 def get_settings() -> Settings:

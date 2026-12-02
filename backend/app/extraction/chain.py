@@ -2,7 +2,7 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from app.trace import TraceEvent
 
 from pydantic import ValidationError
 
@@ -21,11 +21,11 @@ MIN_CALL_BUDGET_S = 3.0  # don't start an attempt with less than this left in th
 EXCERPT_CHARS = 2000
 
 
-@dataclass(frozen=True)
-class TraceEvent:
-    stage: str
-    ok: bool
-    detail: dict[str, Any]
+# @dataclass(frozen=True)
+# class TraceEvent:
+#     stage: str
+#     ok: bool
+#     detail: dict[str, Any]
 
 
 @dataclass(frozen=True)

@@ -5,6 +5,9 @@ from typing import Any
 
 from sqlalchemy import update
 
+from app.background import spawn
+from app.services.deps import PipelineDeps
+
 from app.config import get_settings
 from app.db import SessionLocal
 from app.enrichment.service import Enricher, EnrichmentOutcome, degraded_outcome
@@ -122,12 +125,10 @@ async def _mark_failed(lead_id: uuid.UUID, exc: Exception) -> None:
         logger.exception("could not mark lead %s as FAILED", lead_id)
 
 
-async def process_lead(
-    lead_id: uuid.UUID, *, provider: LLMProvider, enricher: Enricher
-) -> PipelineResult | None:
+async def process_lead(lead_id: uuid.UUID, *, deps: PipelineDeps) -> PipelineResult | None:
     """The one pipeline function every channel calls.
-    claim -> extract -> enrich -> route -> persist (Stage 6 adds delivery).
-    No DB connection is held during the LLM or network calls. Never raises operationally."""
+    claim -> extract -> enrich -> route -> persist -> (AUTO_QUALIFIED) background webhook.
+    No DB connection is held during LLM/network calls. Never raises operationally."""
     raw_text = await _claim(lead_id)
     if raw_text is None:
         return None
@@ -135,7 +136,7 @@ async def process_lead(
     s = get_settings()
     try:
         chain = ExtractionChain(
-            provider,
+            deps.provider,
             primary_model=s.gemini_primary_model,
             fallback_model=s.gemini_fallback_model,
             call_timeout_s=s.gemini_call_timeout_s,
@@ -143,14 +144,18 @@ async def process_lead(
         )
         outcome = await chain.run(raw_text)
         try:
-            enrichment = await enricher.enrich(outcome.extracted)
+            enrichment = await deps.enricher.enrich(outcome.extracted)
         except Exception:  # enrichment must never cost us the extraction we already paid for
             logger.exception("enricher raised for lead %s", lead_id)
             enrichment = degraded_outcome()
-        return await _persist_success(lead_id, outcome, enrichment)
+        result = await _persist_success(lead_id, outcome, enrichment)
     except Exception as exc:
         logger.exception("pipeline failed for lead %s", lead_id)
         await _mark_failed(lead_id, exc)
-        return PipelineResult(
-            lead_id, "FAILED", "NEEDS_REVIEW", None, False, None, PIPELINE_FAILED_REASON
-        )
+        return PipelineResult(lead_id, "FAILED", "NEEDS_REVIEW", None, False, None, PIPELINE_FAILED_REASON)
+
+    if result.status == "AUTO_QUALIFIED":
+        # Background: /api/ingest must never wait on a customer's slow endpoint. A restart in the
+        # middle loses this delivery; the manual Retry button covers it (documented limitation).
+        spawn(deps.webhooks.deliver(lead_id, event="lead.auto_qualified", trigger="auto"))
+    return result

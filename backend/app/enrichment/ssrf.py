@@ -301,3 +301,10 @@ async def safe_request(
     except TimeoutError:
         raise FetchError("timeout", f"exceeded {timeout_s:.1f}s") from None
     raise FetchError("other", "unreachable")  # pragma: no cover
+
+async def preflight(url: str, *, resolver: Resolver = default_resolver) -> Target:
+    """Policy + DNS check without connecting (used when saving the webhook URL).
+    Raises UnsafeTargetError, or FetchError('dns') if the host does not resolve right now."""
+    target = validate_url(url)
+    await _resolve_public(target, resolver)
+    return target

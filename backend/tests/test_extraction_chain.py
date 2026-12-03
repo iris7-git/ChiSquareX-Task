@@ -71,11 +71,50 @@ async def test_failed_repair_falls_back_to_second_model():
         ProviderErrorKind.MODEL_NOT_FOUND,
     ],
 )
-async def test_transport_failures_skip_repair_and_use_fallback(kind):
+@pytest.mark.parametrize(
+    "kind",
+    [
+        ProviderErrorKind.TIMEOUT,
+        ProviderErrorKind.NETWORK,
+        ProviderErrorKind.BLOCKED_OR_EMPTY,
+        ProviderErrorKind.MODEL_NOT_FOUND,
+    ],
+)
+async def test_other_transport_failures_skip_repair_and_retry_and_use_fallback(kind):
     prov = ScriptedProvider([ProviderError(kind, "x"), valid_json()])
     out = await _chain(prov).run(TEXT)
     assert [c["model"] for c in prov.calls] == [P, F]
     assert out.model_used == F
+
+
+@pytest.mark.parametrize("kind", [ProviderErrorKind.RATE_LIMITED, ProviderErrorKind.SERVER])
+async def test_overload_gets_one_same_model_retry_before_the_fallback(kind):
+    prov = ScriptedProvider([ProviderError(kind, "x"), valid_json()])
+    out = await _chain(prov).run(TEXT)
+    assert [c["model"] for c in prov.calls] == [P, P]
+    assert out.model_used == P and out.attempts == 2 and not out.used_safe_default
+    kinds = [e.detail["kind"] for e in out.events if e.stage == "LLM_ATTEMPT"]
+    assert kinds == ["initial", "retry"]
+
+
+async def test_overload_twice_then_the_fallback_model():
+    err = ProviderError(ProviderErrorKind.RATE_LIMITED, "x")
+    prov = ScriptedProvider([err, err, valid_json()])
+    out = await _chain(prov).run(TEXT)
+    assert [c["model"] for c in prov.calls] == [P, P, F] and out.model_used == F
+
+
+async def test_retry_is_skipped_when_the_budget_is_nearly_gone():
+    clock = FakeClock()
+
+    def slow_overload():
+        clock.advance(38)
+        raise ProviderError(ProviderErrorKind.SERVER, "overloaded")
+
+    prov = ScriptedProvider([slow_overload, valid_json(), valid_json()])
+    out = await _chain(prov, total_budget_s=40, clock=clock).run(TEXT)
+    assert len(prov.calls) == 1 and out.used_safe_default
+    assert out.events[-1].detail["reason"] == "budget_exhausted"
 
 
 async def test_unexpected_exception_from_provider_is_contained():

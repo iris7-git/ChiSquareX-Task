@@ -19,13 +19,7 @@ logger = logging.getLogger(__name__)
 
 MIN_CALL_BUDGET_S = 3.0  # don't start an attempt with less than this left in the budget
 EXCERPT_CHARS = 2000
-
-
-# @dataclass(frozen=True)
-# class TraceEvent:
-#     stage: str
-#     ok: bool
-#     detail: dict[str, Any]
+RETRYABLE_KINDS = frozenset({ProviderErrorKind.RATE_LIMITED, ProviderErrorKind.SERVER})
 
 
 @dataclass(frozen=True)
@@ -130,6 +124,16 @@ class ExtractionChain:
         reason = step.reason
         if step.fatal:
             return finish_default(reason)
+
+        # 1b. one same-model retry for transient overload (429/5xx). The call gate already
+        #     spaces calls, so no extra sleep. Timeouts are NOT retried: they already cost 15 s.
+        if step.error is not None and step.error.kind in RETRYABLE_KINDS and remaining() >= MIN_CALL_BUDGET_S:
+            step = await attempt(self._primary, "retry", prompt)
+            if step.lead:
+                return finish_ok(step.lead, self._primary)
+            reason = step.reason
+            if step.fatal:
+                return finish_default(reason)
 
         # 2. repair, only if the model answered but the answer was invalid
         if step.validation_errors is not None:

@@ -56,6 +56,9 @@ class Lead(Base):
         CheckConstraint(
             "pipeline_state <> 'DONE' OR status IS NOT NULL", name="leads_done_has_status"
         ),
+        CheckConstraint(
+            "status <> 'APPROVED' OR reviewed_by IS NOT NULL", name="leads_approved_has_reviewer"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -78,6 +81,9 @@ class Lead(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+    reviewed_by: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class PipelineEvent(Base):
@@ -93,6 +99,34 @@ class PipelineEvent(Base):
     stage: Mapped[str] = mapped_column(String(32), nullable=False)
     ok: Mapped[bool] = mapped_column(Boolean, nullable=False)
     detail: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+class WebhookDelivery(Base):
+    """One row per HTTP attempt. delivery_id groups the attempts of one delivery action
+    (and is sent to the receiver as an idempotency key)."""
+
+    __tablename__ = "webhook_deliveries"
+    __table_args__ = (
+        CheckConstraint("status IN ('SUCCESS','FAILED')", name="webhook_deliveries_status_valid"),
+        Index("ix_webhook_deliveries_lead", "lead_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    lead_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("leads.id", ondelete="CASCADE"), nullable=False
+    )
+    delivery_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    event: Mapped[str] = mapped_column(String(40), nullable=False)
+    trigger: Mapped[str] = mapped_column(String(16), nullable=False)  # auto | approve | manual_retry
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False)
+    url_display: Mapped[str] = mapped_column(String(255), nullable=False)  # scheme + host only
+    status: Mapped[str] = mapped_column(String(8), nullable=False)
+    status_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    response_snippet: Mapped[str | None] = mapped_column(Text, nullable=True)
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

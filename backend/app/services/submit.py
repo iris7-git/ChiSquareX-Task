@@ -4,8 +4,8 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.background import spawn
-from app.enrichment.service import Enricher
-from app.extraction.provider import LLMProvider
+
+from app.services.deps import PipelineDeps
 from app.schemas import IngestAccepted
 from app.services.ingest import ingest_lead
 from app.services.leads import get_snapshot
@@ -21,8 +21,7 @@ class SubmitResult:
 async def submit_lead(
     session: AsyncSession,
     *,
-    provider: LLMProvider,
-    enricher: Enricher,
+    deps: PipelineDeps,
     source: str,
     raw_text: str,
     external_id: str | None,
@@ -48,10 +47,7 @@ async def submit_lead(
             200,
         )
 
-    # Own task + shield: a client disconnect cancels this request, not the pipeline's DB writes.
-    outcome = await asyncio.shield(
-        spawn(process_lead(result.lead_id, provider=provider, enricher=enricher))
-    )
+    outcome = await asyncio.shield(spawn(process_lead(result.lead_id, deps=deps)))
     if outcome is None:  # another worker already claimed it
         return SubmitResult(
             IngestAccepted(

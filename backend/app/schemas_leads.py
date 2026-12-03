@@ -33,6 +33,19 @@ class TraceEventOut(BaseModel):
     detail: dict[str, Any] | None
     created_at: datetime
 
+class DeliveryOut(BaseModel):
+    id: int
+    delivery_id: str
+    event: str
+    trigger: str
+    attempt: int
+    url_display: str
+    status: str
+    status_code: int | None
+    error_code: str | None
+    response_snippet: str | None
+    duration_ms: int
+    created_at: datetime
 
 class LeadDetail(BaseModel):
     id: str
@@ -47,4 +60,10 @@ class LeadDetail(BaseModel):
     enrichment: dict[str, Any] | None
     confidence_score: float | None
     routing_reason: str | None
+    # add inside LeadDetail (before `events`):
+    reviewed_by: str | None
+    reviewed_at: datetime | None
+    review_note: str | None
+    deliveries: list[DeliveryOut]
     events: list[TraceEventOut]
+

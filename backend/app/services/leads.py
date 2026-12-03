@@ -7,8 +7,8 @@ from typing import Any, Literal
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Lead, PipelineEvent
-from app.schemas_leads import LeadDetail, LeadList, LeadListItem, TraceEventOut
+from app.models import Lead, PipelineEvent, WebhookDelivery
+from app.schemas_leads import DeliveryOut, LeadDetail, LeadList, LeadListItem, TraceEventOut
 
 StatusFilter = Literal["ALL", "AUTO_QUALIFIED", "NEEDS_REVIEW", "APPROVED", "REJECTED"]
 COUNT_KEYS = ("ALL", "AUTO_QUALIFIED", "NEEDS_REVIEW", "APPROVED", "REJECTED")
@@ -99,14 +99,21 @@ async def list_leads(
 
 
 async def get_lead_detail(session: AsyncSession, lead_id: uuid.UUID) -> LeadDetail | None:
-    lead = await session.get(Lead, lead_id)
+    lead = await session.get(Lead, lead_id, populate_existing=True)
     if lead is None:
         return None
     events = (
         await session.scalars(
             select(PipelineEvent)
             .where(PipelineEvent.lead_id == lead_id)
-            .order_by(PipelineEvent.created_at, PipelineEvent.id)  # same-transaction events share a timestamp
+            .order_by(PipelineEvent.created_at, PipelineEvent.id)
+        )
+    ).all()
+    deliveries = (
+        await session.scalars(
+            select(WebhookDelivery)
+            .where(WebhookDelivery.lead_id == lead_id)
+            .order_by(WebhookDelivery.created_at, WebhookDelivery.id)
         )
     ).all()
     return LeadDetail(
@@ -114,6 +121,16 @@ async def get_lead_detail(session: AsyncSession, lead_id: uuid.UUID) -> LeadDeta
         external_id=lead.external_id, raw_text=lead.raw_text, status=lead.status,
         pipeline_state=lead.pipeline_state, extracted=lead.extracted, enrichment=lead.enrichment,
         confidence_score=lead.confidence_score, routing_reason=lead.routing_reason,
+        reviewed_by=lead.reviewed_by, reviewed_at=lead.reviewed_at, review_note=lead.review_note,
+        deliveries=[
+            DeliveryOut(
+                id=d.id, delivery_id=str(d.delivery_id), event=d.event, trigger=d.trigger,
+                attempt=d.attempt, url_display=d.url_display, status=d.status,
+                status_code=d.status_code, error_code=d.error_code,
+                response_snippet=d.response_snippet, duration_ms=d.duration_ms, created_at=d.created_at,
+            )
+            for d in deliveries
+        ],
         events=[
             TraceEventOut(id=e.id, stage=e.stage, ok=e.ok, detail=e.detail, created_at=e.created_at)
             for e in events

@@ -12,6 +12,7 @@ from app.config import get_settings
 from app.db import get_session
 from app.errors import ApiError, api_error_handler, validation_error_handler
 from app.routers import ingest, leads
+from app.routers import settings as settings_routes     # `settings` is already a variable here
 
 settings = get_settings()
 
@@ -28,6 +29,7 @@ app.add_exception_handler(RequestValidationError, validation_error_handler)
 app.add_exception_handler(ApiError, api_error_handler)
 app.include_router(ingest.router)
 app.include_router(leads.router)
+app.include_router(settings_routes.router) 
 
 
 @app.get("/api/health")

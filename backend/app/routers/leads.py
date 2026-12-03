@@ -1,5 +1,6 @@
 import asyncio
 import uuid
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -12,6 +13,7 @@ from app.schemas import IngestAccepted, IngestRequest
 from app.schemas_leads import LeadDetail, LeadList
 from app.schemas_review import LeadEdit, RerunRequest, ReviewDecision
 from app.services.deps import PipelineDeps, get_pipeline_deps
+from app.services.export import export_leads
 from app.services.leads import InvalidCursor, StatusFilter, get_lead_detail, list_leads
 from app.services.pipeline import process_lead
 from app.services.review import decide_lead, edit_lead, request_rerun, webhook_event_for
@@ -45,6 +47,21 @@ async def list_leads_endpoint(
             [{"field": "cursor", "message": "Invalid cursor"}],
         ) from None
 
+@router.get("/leads/export.csv", response_class=Response)
+async def export_leads_endpoint(session: Session, status: StatusFilter = "ALL"):
+    result = await export_leads(session, status=status)
+    stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%SZ")
+    filename = f"leads-{status.lower().replace('_', '-')}-{stamp}.csv"
+    return Response(
+        content=result.content,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Export-Rows": str(result.row_count),
+            "X-Export-Truncated": str(result.truncated).lower(),
+            "Cache-Control": "no-store",
+        },
+    )
 
 @router.get("/leads/{lead_id}", response_model=LeadDetail)
 async def get_lead_endpoint(lead_id: uuid.UUID, session: Session):

@@ -40,6 +40,7 @@ app.add_middleware(
     allow_origins=settings.cors_origin_list,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition", "X-Export-Rows", "X-Export-Truncated"],
 )
 
 app.add_exception_handler(RequestValidationError, validation_error_handler)

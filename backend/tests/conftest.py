@@ -14,8 +14,9 @@ from app.extraction.provider import get_llm_provider
 from app.extraction.schema import ExtractedLead
 from app.extraction.testing import AlwaysValidProvider, valid_payload
 from app.main import app
+
 # IMPORT Base here to access the global schema registration metadata collection
-from app.models import Lead, PipelineEvent 
+from app.models import Lead, PipelineEvent
 from app.webhooks.service import WebhookService, get_webhook_service
 from app.webhooks.testing import NullWebhooks, ScriptedSender, static_url
 

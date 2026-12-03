@@ -80,6 +80,13 @@ export function describeError(e: unknown): string {
   return e instanceof Error ? e.message : "Something went wrong";
 }
 
+export interface ExportFile {
+  blob: Blob;
+  filename: string;
+  truncated: boolean;
+  rows: number;
+}
+
 export const api = {
   async health(signal?: AbortSignal): Promise<Health> {
     const res = await rawFetch("/api/health", { signal });
@@ -143,5 +150,20 @@ export const api = {
   },
   getBatch(id: string, signal?: AbortSignal): Promise<BatchDetail> {
     return request<BatchDetail>(`/api/batches/${encodeURIComponent(id)}`, { signal });
+  },
+
+  async exportLeads(status: StatusFilter): Promise<ExportFile> {
+    const q = new URLSearchParams({ status });
+    const res = await rawFetch(`/api/leads/export.csv?${q.toString()}`, {
+      signal: timeoutSignal(90_000),
+    });
+    if (!res.ok) throw await toApiError(res);
+    const match = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "");
+    return {
+      blob: await res.blob(),
+      filename: match?.[1] ?? "leads.csv",
+      truncated: res.headers.get("X-Export-Truncated") === "true",
+      rows: Number(res.headers.get("X-Export-Rows") ?? 0),
+    };
   },
 };

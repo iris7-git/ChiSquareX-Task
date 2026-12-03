@@ -11,6 +11,7 @@ import { describeError } from "./lib/api";
 import { dedupeById } from "./lib/format";
 import { useLeadsList } from "./lib/hooks";
 import { useUrlState } from "./lib/useUrlState";
+import { ExportButton } from "./components/ExportButton";
 
 export default function App() {
   const [url, setUrl] = useUrlState();
@@ -44,7 +45,7 @@ export default function App() {
         <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
             <StatusTabs value={url.status} counts={counts} onChange={(status) => setUrl({ status })} />
-            {/* Stage 8: Export CSV (active filtered view) goes here */}
+            <ExportButton key={url.status} status={url.status} />
           </div>
           <LeadTable
             items={items}

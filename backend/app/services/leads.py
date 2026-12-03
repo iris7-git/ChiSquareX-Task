@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Lead, PipelineEvent, WebhookDelivery
@@ -59,6 +59,9 @@ async def get_snapshot(session: AsyncSession, lead_id: uuid.UUID) -> LeadSnapsho
     ).first()
     return LeadSnapshot(*row) if row else None
 
+def filter_by_status(stmt: Select, status: StatusFilter) -> Select:
+    """The one definition of what each dashboard tab contains (list and export share it)."""
+    return stmt if status == "ALL" else stmt.where(Lead.status == status)
 
 async def list_leads(
     session: AsyncSession, *, status: StatusFilter, limit: int, cursor: str | None
@@ -73,8 +76,8 @@ async def list_leads(
         .order_by(Lead.created_at.desc(), Lead.id.desc())
         .limit(limit + 1)
     )
-    if status != "ALL":
-        stmt = stmt.where(Lead.status == status)
+    
+    stmt = filter_by_status(stmt, status)
     if cursor:
         ts, cid = decode_cursor(cursor)
         stmt = stmt.where(or_(Lead.created_at < ts, and_(Lead.created_at == ts, Lead.id < cid)))

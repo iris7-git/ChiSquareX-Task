@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     recovery_stale_processing_s: float = 180.0
     recovery_queued_min_age_s: float = 120.0  # sweeps only; the startup pass takes all QUEUED
 
+    rate_limit_enabled: bool = True
+    client_ip_header: str = ""  # set to "true-client-ip" on Render; empty = socket address
+    max_json_body_bytes: int = 128 * 1024  # fits 10,000 characters even when \u-escaped
+    max_upload_body_bytes: int = 2 * 1024 * 1024
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]

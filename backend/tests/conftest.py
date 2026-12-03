@@ -5,6 +5,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import delete
 
+from app.config import get_settings
 from app.db import SessionLocal, engine
 from app.dedup import dedup_hash
 from app.enrichment.schema import EnrichmentResult
@@ -100,3 +101,7 @@ def seed_lead():
             return lead.id
 
     return _seed
+
+@pytest.fixture(autouse=True)
+def _no_rate_limit(monkeypatch):
+    monkeypatch.setattr(get_settings(), "rate_limit_enabled", False)

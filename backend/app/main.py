@@ -14,6 +14,8 @@ from app.background import spawn
 from app.config import get_settings
 from app.db import get_session
 from app.errors import ApiError, api_error_handler, validation_error_handler
+from app.hardening import BodyLimitMiddleware, SecurityHeadersMiddleware
+from app.ratelimit import RateLimiter, RateLimitMiddleware
 from app.routers import batches, ingest, leads
 from app.routers import (
     settings as settings_routes,  # `settings` is already a variable here
@@ -35,12 +37,25 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Lead Intake & Triage API", version=settings.app_version, lifespan=lifespan)
 
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(
+    BodyLimitMiddleware,
+    json_limit=settings.max_json_body_bytes,
+    upload_limit=settings.max_upload_body_bytes,
+)
+app.add_middleware(
+    RateLimitMiddleware,
+    limiter=RateLimiter(),
+    enabled=lambda: settings.rate_limit_enabled,
+    client_ip_header=settings.client_ip_header,
+)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["Content-Disposition", "X-Export-Rows", "X-Export-Truncated"],
+    expose_headers=["Content-Disposition", "X-Export-Rows", "X-Export-Truncated", "Retry-After"],
 )
 
 app.add_exception_handler(RequestValidationError, validation_error_handler)

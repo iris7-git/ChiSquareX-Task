@@ -15,21 +15,21 @@ from app.extraction.schema import ExtractedLead
 from app.extraction.testing import AlwaysValidProvider, valid_payload
 from app.main import app
 # IMPORT Base here to access the global schema registration metadata collection
-from app.models import Lead, PipelineEvent, Base 
+from app.models import Lead, PipelineEvent 
 from app.webhooks.service import WebhookService, get_webhook_service
 from app.webhooks.testing import NullWebhooks, ScriptedSender, static_url
 
 S6 = "Stage6 test lead"
 
 
-@pytest_asyncio.fixture(scope="session", autouse=True)
-async def setup_test_database_schema():
-    """Create all schema tables cleanly prior to executing any tests."""
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    yield
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
+# @pytest_asyncio.fixture(scope="session", autouse=True)
+# async def setup_test_database_schema():
+#     """Create all schema tables cleanly prior to executing any tests."""
+#     async with engine.begin() as conn:
+#         await conn.run_sync(Base.metadata.create_all)
+#     yield
+#     async with engine.begin() as conn:
+#         await conn.run_sync(Base.metadata.drop_all)
 
 
 @pytest_asyncio.fixture(autouse=True)

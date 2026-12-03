@@ -8,6 +8,7 @@ import { describeError } from "./lib/api";
 import { dedupeById } from "./lib/format";
 import { useLeadsList } from "./lib/hooks";
 import { useUrlState } from "./lib/useUrlState";
+import { SettingsCard } from "./components/SettingsCard";
 
 export default function App() {
   const [url, setUrl] = useUrlState();
@@ -30,6 +31,7 @@ export default function App() {
 
       <main className="mx-auto max-w-6xl space-y-6 p-4">
         <SubmitCard onSubmitted={openLead} />
+        <SettingsCard />
         {/* Stage 7: bulk CSV upload card goes here */}
 
         <section className="rounded-xl border border-slate-200 bg-white shadow-sm">

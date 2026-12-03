@@ -1,5 +1,6 @@
 import type {
-  Health, LeadDetail, LeadList, StatusFilter, SubmitBody, SubmitResponse,
+  EditPatch, Health, LeadDetail, LeadList, Settings, StatusFilter,
+  SubmitBody, SubmitResponse, WebhookTestResult,
 } from "./types";
 
 const API_URL = ((import.meta.env.VITE_API_URL as string | undefined) ?? "").replace(/\/+$/, "");
@@ -61,6 +62,16 @@ function timeoutSignal(ms: number): AbortSignal | undefined {
   return typeof AbortSignal !== "undefined" && "timeout" in AbortSignal ? AbortSignal.timeout(ms) : undefined;
 }
 
+function jsonInit(method: string, body: unknown, timeoutMs = 60_000): RequestInit {
+  return {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: timeoutSignal(timeoutMs),
+  };
+}
+const leadPath = (id: string, suffix = "") => `/api/leads/${encodeURIComponent(id)}${suffix}`;
+
 export function describeError(e: unknown): string {
   if (e instanceof ApiError) {
     return e.details.length ? e.details.map((d) => `${d.field}: ${d.message}`).join("; ") : e.message;
@@ -95,5 +106,29 @@ export const api = {
       body: JSON.stringify(body),
       signal: timeoutSignal(90_000), // server finishes within ~45 s; don't hang forever beyond that
     });
+  },
+    editLead(id: string, body: EditPatch & { reviewer: string }): Promise<LeadDetail> {
+    return request<LeadDetail>(leadPath(id), jsonInit("PATCH", body));
+  },
+  approveLead(id: string, body: { reviewer: string; note?: string }): Promise<LeadDetail> {
+    return request<LeadDetail>(leadPath(id, "/approve"), jsonInit("POST", body));
+  },
+  rejectLead(id: string, body: { reviewer: string; note?: string }): Promise<LeadDetail> {
+    return request<LeadDetail>(leadPath(id, "/reject"), jsonInit("POST", body));
+  },
+  retryWebhook(id: string): Promise<LeadDetail> {
+    return request<LeadDetail>(leadPath(id, "/webhook/retry"), jsonInit("POST", {}));
+  },
+  rerunLead(id: string, body: { reviewer: string }): Promise<LeadDetail> {
+    return request<LeadDetail>(leadPath(id, "/rerun"), jsonInit("POST", body, 90_000));
+  },
+  getSettings(signal?: AbortSignal): Promise<Settings> {
+    return request<Settings>("/api/settings", { signal });
+  },
+  saveSettings(webhookUrl: string | null): Promise<Settings> {
+    return request<Settings>("/api/settings", jsonInit("PUT", { webhook_url: webhookUrl }));
+  },
+  testWebhook(): Promise<WebhookTestResult> {
+    return request<WebhookTestResult>("/api/settings/webhook/test", jsonInit("POST", {}));
   },
 };

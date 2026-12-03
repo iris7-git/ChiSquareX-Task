@@ -4,6 +4,14 @@ function s(v: unknown): string {
   return v === undefined || v === null ? "?" : String(v);
 }
 
+const KIND_LABELS: Record<string, string> = {
+  initial: "initial call",
+  retry: "same-model retry",
+  repair: "repair attempt",
+  fallback: "fallback model",
+};
+const kindLabel = (k: unknown) => KIND_LABELS[String(k)] ?? s(k);
+
 /** One-line, human-readable summary of a trace event (full JSON stays available in the UI). */
 export function summarizeEvent(e: TraceEvent): string {
   const d = e.detail ?? {};
@@ -14,8 +22,8 @@ export function summarizeEvent(e: TraceEvent): string {
       return `Duplicate submission via ${s(d.channel)}; not reprocessed`;
     case "LLM_ATTEMPT":
       return e.ok
-        ? `${s(d.kind)} on ${s(d.model)} answered in ${s(d.latency_ms)} ms`
-        : `${s(d.kind)} on ${s(d.model)} failed: ${s(d.error_kind)}`;
+        ? `${kindLabel(d.kind)} on ${s(d.model)} answered in ${s(d.latency_ms)} ms`
+        : `${kindLabel(d.kind)} on ${s(d.model)} failed: ${s(d.error_kind)}`;
     case "VALIDATION": {
       if (!e.ok) return `Output invalid: ${Array.isArray(d.errors) ? d.errors.length : "?"} problem(s)`;
       const fired = Array.isArray(d.grounding_fired) ? d.grounding_fired : [];
@@ -31,6 +39,20 @@ export function summarizeEvent(e: TraceEvent): string {
     }
     case "ROUTING":
       return `${s(d.status)} · ${s(d.rule)}`;
+    case "REVIEW_EDIT": {
+      const changed = d.diff && typeof d.diff === "object" ? Object.keys(d.diff) : [];
+      return `${s(d.actor ?? d.reviewer)} edited: ${changed.length ? changed.join(", ") : "?"}`;
+    }
+    case "REVIEW_DECISION":
+      return `${s(d.actor ?? d.reviewer)} set ${s(d.decision ?? d.status)}`;
+    case "WEBHOOK": {
+      const outcome = e.ok
+        ? `HTTP ${s(d.status_code)}`
+        : `failed (${s(d.error_code)}${d.status_code ? `, HTTP ${s(d.status_code)}` : ""})`;
+      return `${s(d.event)} delivery (${s(d.trigger)}, attempt ${s(d.attempt)}): ${outcome}`;
+    }
+    case "RERUN":
+      return `Extraction re-run requested by ${s(d.actor ?? d.reviewer)}`;
     case "PIPELINE_ERROR":
       return `Internal error: ${s(d.error_type)}`;
     default:

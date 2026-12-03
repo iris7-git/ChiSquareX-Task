@@ -56,6 +56,21 @@ export interface TraceEvent {
   created_at: string;
 }
 
+export interface Delivery {
+  id: number;
+  delivery_id: string;
+  event: string;
+  trigger: string;
+  attempt: number;
+  url_display: string;
+  status: "SUCCESS" | "FAILED";
+  status_code: number | null;
+  error_code: string | null;
+  response_snippet: string | null;
+  duration_ms: number;
+  created_at: string;
+}
+
 export interface LeadDetail {
   id: string;
   created_at: string;
@@ -69,7 +84,33 @@ export interface LeadDetail {
   enrichment: Enrichment | null;
   confidence_score: number | null;
   routing_reason: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
+  deliveries: Delivery[];
   events: TraceEvent[];
+}
+
+export const EDIT_KEYS = [
+  "contact_name", "email", "company_name", "company_domain",
+  "intent", "urgency", "budget", "summary",
+] as const;
+export type EditKey = (typeof EDIT_KEYS)[number];
+/** Only the changed keys; null clears an optional field. */
+export type EditPatch = Partial<Record<EditKey, string | null>>;
+
+export interface Settings {
+  webhook_url: string | null;
+  warning?: string | null;
+}
+
+export interface WebhookTestResult {
+  ok: boolean;
+  status_code: number | null;
+  error_code: string | null;
+  response_snippet: string | null;
+  duration_ms: number;
+  target: string;
 }
 
 export interface SubmitBody {

@@ -1,7 +1,10 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 import { isInFlight } from "./format";
 import type { StatusFilter } from "./types";
+
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useState } from "react";
+import type { LeadDetail } from "./types";
 
 export function useHealth(maxRetries = 6, retryDelayMs = 5000) {
   return useQuery({
@@ -39,4 +42,66 @@ export function useLeadDetail(id: string | null) {
       return d && isInFlight(d.pipeline_state) ? 3000 : false;
     },
   });
+}
+
+/** Runs a lead mutation, shows the returned detail immediately, then refetches list + detail
+ *  (also on error, so a 409 pulls the winning reviewer's state). */
+export function useLeadAction<V>(leadId: string, fn: (vars: V) => Promise<LeadDetail>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (lead) => {
+      qc.setQueryData(["lead", leadId], lead);
+    },
+    onSettled: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["leads"] }),
+        qc.invalidateQueries({ queryKey: ["lead", leadId] }),
+      ]);
+    },
+  });
+}
+
+export function useSettings() {
+  return useQuery({
+    queryKey: ["settings"],
+    queryFn: ({ signal }) => api.getSettings(signal),
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useSaveSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (url: string | null) => api.saveSettings(url),
+    onSuccess: (data) => {
+      qc.setQueryData(["settings"], data);
+    },
+  });
+}
+
+export function useTestWebhook() {
+  return useMutation({ mutationFn: () => api.testWebhook() });
+}
+
+const REVIEWER_KEY = "reviewerName";
+function readReviewer(): string {
+  try {
+    return localStorage.getItem(REVIEWER_KEY) ?? "";
+  } catch {
+    return ""; // storage blocked (private mode): the name just isn't remembered
+  }
+}
+
+export function useReviewerName() {
+  const [name, setName] = useState(readReviewer);
+  const update = useCallback((v: string) => {
+    setName(v);
+    try {
+      localStorage.setItem(REVIEWER_KEY, v);
+    } catch {
+      /* ignore: persistence is a convenience only */
+    }
+  }, []);
+  return [name, update] as const;
 }

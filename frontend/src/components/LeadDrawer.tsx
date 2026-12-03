@@ -2,17 +2,12 @@ import { useEffect, type ReactNode } from "react";
 import { describeError } from "../lib/api";
 import { formatConfidence, formatTime } from "../lib/format";
 import { useLeadDetail } from "../lib/hooks";
+import { canReview } from "../lib/review";
 import { StatusBadge } from "./Badges";
+import { DeliveryLog } from "./DeliveryLog";
+import { ReviewPanel } from "./ReviewPanel";
+import { Section } from "./Section";
 import { TraceTimeline } from "./TraceTimeline";
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-2">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</h3>
-      {children}
-    </section>
-  );
-}
 
 function Field({ label, value }: { label: string; value: ReactNode }) {
   const empty = value === null || value === undefined || value === "";
@@ -82,7 +77,20 @@ export function LeadDrawer({ leadId, onClose }: { leadId: string | null; onClose
               <p className="rounded-md bg-slate-50 p-3 text-sm">{lead.routing_reason ?? "Not routed yet."}</p>
             </Section>
 
-            {/* Stage 6: review actions (edit fields, Approve, Reject, Retry webhook) go here */}
+            {lead.reviewed_by && (
+              <Section title="Reviewed">
+                <p className="text-sm">
+                  By <strong>{lead.reviewed_by}</strong>
+                  {lead.reviewed_at ? ` on ${formatTime(lead.reviewed_at)}` : ""}
+                </p>
+                {lead.review_note && (
+                  <p className="whitespace-pre-wrap break-words rounded-md bg-slate-50 p-3 text-sm">{lead.review_note}</p>
+                )}
+              </Section>
+            )}
+
+            {canReview(lead) && <ReviewPanel key={lead.id} lead={lead} />}
+            <DeliveryLog lead={lead} />
 
             <Section title="Raw input">
               <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-md bg-slate-50 p-3 text-sm">

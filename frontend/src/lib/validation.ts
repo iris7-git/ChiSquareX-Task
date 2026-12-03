@@ -9,3 +9,22 @@ export function validateRawText(text: string): string | null {
   }
   return null;
 }
+
+export const MAX_NOTE = 500;
+export const MAX_REVIEWER = 60;
+
+/** Mirrors the backend Reviewer type: trimmed, 1-60 chars, no control characters. */
+export function validateReviewer(name: string): string | null {
+  const t = name.trim();
+  if (!t) return "Enter your name to review leads.";
+  if (t.length > MAX_REVIEWER) return `Name is too long (max ${MAX_REVIEWER} characters).`;
+  for (const ch of t) {
+    const c = ch.charCodeAt(0);
+    if (c < 0x20 || c === 0x7f) return "Name contains invalid characters.";
+  }
+  return null;
+}
+
+export function validateNote(note: string): string | null {
+  return note.trim().length > MAX_NOTE ? `Note is too long (max ${MAX_NOTE} characters).` : null;
+}

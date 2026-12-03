@@ -28,4 +28,21 @@ describe("summarizeEvent", () => {
     expect(summarizeEvent(ev("LLM_ATTEMPT", true, null))).toContain("?");
     expect(summarizeEvent(ev("SOMETHING_NEW", true, null))).toBe("SOMETHING_NEW");
   });
+  it("labels retry and repair attempts", () => {
+    expect(summarizeEvent(ev("LLM_ATTEMPT", false, { kind: "retry", model: "m1", error_kind: "SERVER" })))
+      .toContain("same-model retry");
+    expect(summarizeEvent(ev("LLM_ATTEMPT", true, { kind: "repair", model: "m1", latency_ms: 5 })))
+      .toContain("repair attempt");
+  });
+  it("describes review, webhook and rerun events", () => {
+    expect(summarizeEvent(ev("REVIEW_EDIT", true, { actor: "Asha", diff: { email: {}, budget: {} } })))
+      .toBe("Asha edited: email, budget");
+    expect(summarizeEvent(ev("REVIEW_DECISION", true, { actor: "Asha", decision: "APPROVED" })))
+      .toBe("Asha set APPROVED");
+    expect(summarizeEvent(ev("WEBHOOK", true, { event: "lead.approved", trigger: "approve", attempt: 1, status_code: 200 })))
+      .toBe("lead.approved delivery (approve, attempt 1): HTTP 200");
+    expect(summarizeEvent(ev("WEBHOOK", false, { event: "lead.approved", trigger: "auto", attempt: 2, error_code: "TIMEOUT" })))
+      .toContain("TIMEOUT");
+    expect(summarizeEvent(ev("RERUN", true, { actor: "Asha" }))).toContain("Asha");
+  });
 });

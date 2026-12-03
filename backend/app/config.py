@@ -33,6 +33,15 @@ class Settings(BaseSettings):
     webhook_timeout_s: float = 8.0
     webhook_retry_delay_s: float = 2.0
 
+    # --- Stage 7: CSV batches & recovery ---
+    pipeline_max_concurrency: int = 3
+    csv_max_bytes: int = 1_000_000
+    csv_max_rows: int = 100
+    recovery_on_startup: bool = True
+    recovery_interval_s: float = 300.0  # <= 0: startup pass only
+    recovery_stale_processing_s: float = 180.0
+    recovery_queued_min_age_s: float = 120.0  # sweeps only; the startup pass takes all QUEUED
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]

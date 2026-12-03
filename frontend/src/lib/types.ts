@@ -134,3 +134,37 @@ export interface Health {
   db: string;
   version: string;
 }
+
+export type BatchOutcome = "ACCEPTED" | "DUPLICATE" | "INVALID" | "ERROR";
+
+export interface BatchRow {
+  row_number: number;
+  outcome: BatchOutcome;
+  state: string | null; // pipeline_state of the linked lead
+  lead_id: string | null;
+  lead_status: LeadStatus | null;
+  source: string | null;
+  external_id: string | null;
+  error: string | null;
+}
+
+export interface BatchCounts {
+  accepted: number;
+  duplicates: number;
+  invalid: number;
+  errors: number;
+  in_flight: number;
+  failed: number;
+  by_status: Record<LeadStatus, number>;
+}
+
+export interface BatchDetail {
+  id: string;
+  filename: string;
+  created_at: string;
+  total: number;
+  counts: BatchCounts;
+  done: boolean;
+  rows: BatchRow[];
+  warnings: string[];
+}

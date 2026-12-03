@@ -1,4 +1,5 @@
 import type {
+  BatchDetail,
   EditPatch, Health, LeadDetail, LeadList, Settings, StatusFilter,
   SubmitBody, SubmitResponse, WebhookTestResult,
 } from "./types";
@@ -130,5 +131,17 @@ export const api = {
   },
   testWebhook(): Promise<WebhookTestResult> {
     return request<WebhookTestResult>("/api/settings/webhook/test", jsonInit("POST", {}));
+  },
+    uploadBatch(file: File): Promise<BatchDetail> {
+    const form = new FormData();
+    form.append("file", file); // no Content-Type header: the browser adds the multipart boundary
+    return request<BatchDetail>("/api/batches", {
+      method: "POST",
+      body: form,
+      signal: timeoutSignal(60_000),
+    });
+  },
+  getBatch(id: string, signal?: AbortSignal): Promise<BatchDetail> {
+    return request<BatchDetail>(`/api/batches/${encodeURIComponent(id)}`, { signal });
   },
 };

@@ -1,14 +1,16 @@
 import { useCallback, useMemo } from "react";
+import { BatchPanel } from "./components/BatchPanel";
+import { CsvUploadCard } from "./components/CsvUploadCard";
 import { HealthBanner } from "./components/HealthBanner";
 import { LeadDrawer } from "./components/LeadDrawer";
 import { LeadTable } from "./components/LeadTable";
+import { SettingsCard } from "./components/SettingsCard";
 import { StatusTabs } from "./components/StatusTabs";
 import { SubmitCard } from "./components/SubmitCard";
 import { describeError } from "./lib/api";
 import { dedupeById } from "./lib/format";
 import { useLeadsList } from "./lib/hooks";
 import { useUrlState } from "./lib/useUrlState";
-import { SettingsCard } from "./components/SettingsCard";
 
 export default function App() {
   const [url, setUrl] = useUrlState();
@@ -19,6 +21,8 @@ export default function App() {
 
   const openLead = useCallback((id: string) => setUrl({ lead: id }), [setUrl]);
   const closeLead = useCallback(() => setUrl({ lead: null }), [setUrl]);
+  const openBatch = useCallback((id: string) => setUrl({ batch: id }), [setUrl]);
+  const closeBatch = useCallback(() => setUrl({ batch: null }), [setUrl]);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -31,8 +35,11 @@ export default function App() {
 
       <main className="mx-auto max-w-6xl space-y-6 p-4">
         <SubmitCard onSubmitted={openLead} />
+        <CsvUploadCard onUploaded={openBatch} />
+        {url.batch && (
+          <BatchPanel batchId={url.batch} selectedLeadId={url.lead} onOpenLead={openLead} onClose={closeBatch} />
+        )}
         <SettingsCard />
-        {/* Stage 7: bulk CSV upload card goes here */}
 
         <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">

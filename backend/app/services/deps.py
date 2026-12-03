@@ -22,3 +22,7 @@ def get_pipeline_deps(
 ) -> PipelineDeps:
     # Built from the individual dependencies, so test overrides of any one of them still apply.
     return PipelineDeps(provider, enricher, webhooks)
+
+def build_pipeline_deps() -> PipelineDeps:
+    """For code that runs outside a request (startup recovery)."""
+    return PipelineDeps(get_llm_provider(), get_enricher(), get_webhook_service())

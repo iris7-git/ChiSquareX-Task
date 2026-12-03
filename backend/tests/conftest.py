@@ -14,11 +14,23 @@ from app.extraction.provider import get_llm_provider
 from app.extraction.schema import ExtractedLead
 from app.extraction.testing import AlwaysValidProvider, valid_payload
 from app.main import app
-from app.models import Lead, PipelineEvent
+# IMPORT Base here to access the global schema registration metadata collection
+from app.models import Lead, PipelineEvent, Base 
 from app.webhooks.service import WebhookService, get_webhook_service
 from app.webhooks.testing import NullWebhooks, ScriptedSender, static_url
 
 S6 = "Stage6 test lead"
+
+
+@pytest_asyncio.fixture(scope="session", autouse=True)
+async def setup_test_database_schema():
+    """Create all schema tables cleanly prior to executing any tests."""
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    yield
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
+
 
 @pytest_asyncio.fixture(autouse=True)
 async def _db_lifecycle():
@@ -29,13 +41,6 @@ async def _db_lifecycle():
         await s.execute(delete(Lead).where(Lead.raw_text.like(f"{S6}%")))
         await s.commit()
     await engine.dispose()
-
-# @pytest_asyncio.fixture(autouse=True)
-# async def _dispose_engine_after_test():
-#     """Each test gets its own event loop; pooled asyncpg connections are bound to the
-#     loop that created them, so we drop the pool between tests."""
-#     yield
-#     await engine.dispose()
 
 
 @pytest.fixture(autouse=True)
@@ -50,19 +55,11 @@ def _default_fakes():
         app.dependency_overrides.pop(dep, None)
 
 
-# @pytest_asyncio.fixture(autouse=True)
-# async def _cleanup_stage6_rows():
-#     yield
-#     async with SessionLocal() as s:
-#         await s.execute(delete(Lead).where(Lead.raw_text.like(f"{S6}%")))
-#         await s.commit()
-
-
 @pytest.fixture
 def hook():
     """A REAL WebhookService (DB logging, retries) with a scripted sender and a fixed URL."""
     sender = ScriptedSender()
-    svc = WebhookService(sender, url_loader=static_url("https://hooks.example.test/x"), retry_delay_s=0)
+    svc = WebhookService(sender, url_loader=static_url("https://example.test"), retry_delay_s=0)
     app.dependency_overrides[get_webhook_service] = lambda: svc
     return sender
 

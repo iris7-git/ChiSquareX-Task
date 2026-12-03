@@ -74,7 +74,9 @@ class Lead(Base):
     confidence_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     enrichment: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     routing_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
-    batch_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    batch_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("batches.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -130,3 +132,39 @@ class WebhookDelivery(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+class Batch(Base):
+    __tablename__ = "batches"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    total: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class BatchRow(Base):
+    """One row per CSV data row, including rows that never became leads."""
+
+    __tablename__ = "batch_rows"
+    __table_args__ = (
+        CheckConstraint(
+            "row_status IN ('ACCEPTED','DUPLICATE','INVALID','ERROR')",
+            name="batch_rows_status_valid",
+        ),
+        UniqueConstraint("batch_id", "row_number", name="uq_batch_rows_batch_row"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    batch_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("batches.id", ondelete="CASCADE"), nullable=False
+    )
+    row_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    row_status: Mapped[str] = mapped_column(String(12), nullable=False)
+    lead_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("leads.id", ondelete="SET NULL"), nullable=True
+    )
+    source: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    external_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)

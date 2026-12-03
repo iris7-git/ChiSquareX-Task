@@ -1,3 +1,5 @@
+import asyncio
+from contextlib import asynccontextmanager, suppress
 from typing import Annotated
 
 from fastapi import Depends, FastAPI
@@ -8,17 +10,30 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.background import spawn
 from app.config import get_settings
 from app.db import get_session
 from app.errors import ApiError, api_error_handler, validation_error_handler
-from app.routers import ingest, leads
+from app.routers import batches, ingest, leads
 from app.routers import (
     settings as settings_routes,  # `settings` is already a variable here
 )
+from app.services.recovery import recovery_loop
 
 settings = get_settings()
 
-app = FastAPI(title="Lead Intake & Triage API", version=settings.app_version)
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # Background task: startup and Render's health check are never blocked by recovery.
+    task = spawn(recovery_loop()) if settings.recovery_on_startup else None
+    yield
+    if task is not None:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
+
+app = FastAPI(title="Lead Intake & Triage API", version=settings.app_version, lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -32,6 +47,7 @@ app.add_exception_handler(ApiError, api_error_handler)
 app.include_router(ingest.router)
 app.include_router(leads.router)
 app.include_router(settings_routes.router) 
+app.include_router(batches.router)
 
 
 @app.get("/api/health")

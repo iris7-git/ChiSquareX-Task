@@ -7,15 +7,18 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export interface UrlState {
   status: StatusFilter;
   lead: string | null;
+  batch: string | null;
 }
+
+const asUuid = (v: string | null) => (v && UUID_RE.test(v) ? v : null);
 
 export function parseSearch(search: string): UrlState {
   const p = new URLSearchParams(search);
   const status = p.get("status") ?? "";
-  const lead = p.get("lead");
   return {
     status: (STATUS_FILTERS as readonly string[]).includes(status) ? (status as StatusFilter) : "ALL",
-    lead: lead && UUID_RE.test(lead) ? lead : null,
+    lead: asUuid(p.get("lead")),
+    batch: asUuid(p.get("batch")),
   };
 }
 
@@ -28,21 +31,21 @@ function subscribe(cb: () => void): () => void {
   };
 }
 
-/** Filter + open lead live in the URL (?status=…&lead=…) so views are linkable. */
+function setOrDelete(params: URLSearchParams, key: string, value: string | null | undefined) {
+  if (value) params.set(key, value);
+  else params.delete(key);
+}
+
+/** Filter, open lead and open batch live in the URL (?status=…&lead=…&batch=…). */
 export function useUrlState(): [UrlState, (patch: Partial<UrlState>) => void] {
   const search = useSyncExternalStore(subscribe, () => window.location.search, () => "");
   const state = useMemo(() => parseSearch(search), [search]);
 
   const update = useCallback((patch: Partial<UrlState>) => {
     const params = new URLSearchParams(window.location.search);
-    if ("status" in patch) {
-      if (!patch.status || patch.status === "ALL") params.delete("status");
-      else params.set("status", patch.status);
-    }
-    if ("lead" in patch) {
-      if (patch.lead) params.set("lead", patch.lead);
-      else params.delete("lead");
-    }
+    if ("status" in patch) setOrDelete(params, "status", patch.status === "ALL" ? null : patch.status);
+    if ("lead" in patch) setOrDelete(params, "lead", patch.lead);
+    if ("batch" in patch) setOrDelete(params, "batch", patch.batch);
     const qs = params.toString();
     window.history.pushState(null, "", qs ? `?${qs}` : window.location.pathname);
     window.dispatchEvent(new Event(EVENT));

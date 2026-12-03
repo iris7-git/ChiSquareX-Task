@@ -107,6 +107,6 @@ async def test_test_endpoint_reports_success_and_failure(hook):
         ok = await c.post("/api/settings/webhook/test")
         hook.push(fail_outcome(code="WEBHOOK_HTTP_4XX", status=404, transient=False))
         bad = await c.post("/api/settings/webhook/test")
-    assert ok.json()["ok"] is True and ok.json()["target"] == "https://hooks.example.test"
+    assert ok.json()["ok"] is True and ok.json()["target"] == "https://example.test"
     assert bad.status_code == 200 and bad.json()["ok"] is False and bad.json()["error_code"] == "WEBHOOK_HTTP_4XX"
     assert hook.calls[0]["body"]["event"] == "webhook.test"

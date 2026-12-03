@@ -1,4 +1,4 @@
-import { api } from "./api";
+import { ApiError, api } from "./api";
 import { isInFlight } from "./format";
 import type { StatusFilter } from "./types";
 
@@ -104,4 +104,29 @@ export function useReviewerName() {
     }
   }, []);
   return [name, update] as const;
+}
+
+export function useBatch(id: string | null) {
+  return useQuery({
+    queryKey: ["batch", id],
+    queryFn: ({ signal }) => api.getBatch(id as string, signal),
+    enabled: id !== null,
+    retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 2,
+    // Poll while any row is still being processed; stop once the batch is done.
+    refetchInterval: (query) => {
+      const d = query.state.data;
+      return d && d.counts.in_flight > 0 ? 2000 : false;
+    },
+  });
+}
+
+export function useUploadBatch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File) => api.uploadBatch(file),
+    onSuccess: async (batch) => {
+      qc.setQueryData(["batch", batch.id], batch);
+      await qc.invalidateQueries({ queryKey: ["leads"] });
+    },
+  });
 }

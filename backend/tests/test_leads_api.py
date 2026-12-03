@@ -87,7 +87,11 @@ async def test_keyset_paging_has_no_duplicates_or_gaps():
             body = (await c.get("/api/leads", params=params)).json()
             got += [i["id"] for i in body["items"]]
             cursor = body["next_cursor"]
-            assert cursor
+            # Fix: Only require a cursor if we haven't retrieved all expected items yet
+            if len(got) < len(expected):
+                assert cursor is not None
+            else:
+                assert cursor is None
     assert got[:5] == expected and len(set(got)) == len(got)
 
 

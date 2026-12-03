@@ -53,6 +53,8 @@ export function summarizeEvent(e: TraceEvent): string {
     }
     case "RERUN":
       return `Extraction re-run requested by ${s(d.actor ?? d.reviewer)}`;
+    case "RECOVERY":
+      return `Picked up by recovery (${s(d.reason)}); was ${s(d.previous_state)} for ${s(d.age_s)} s`;
     case "PIPELINE_ERROR":
       return `Internal error: ${s(d.error_type)}`;
     default:

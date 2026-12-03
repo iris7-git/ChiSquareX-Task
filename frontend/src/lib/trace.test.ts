@@ -45,4 +45,8 @@ describe("summarizeEvent", () => {
       .toContain("TIMEOUT");
     expect(summarizeEvent(ev("RERUN", true, { actor: "Asha" }))).toContain("Asha");
   });
+  it("describes recovery", () => {
+    expect(summarizeEvent(ev("RECOVERY", true, { reason: "startup", previous_state: "QUEUED", age_s: 90 })))
+      .toBe("Picked up by recovery (startup); was QUEUED for 90 s");
+  });
 });

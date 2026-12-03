@@ -11,7 +11,12 @@ from app.config import get_settings
 from app.db import SessionLocal
 from app.models import Lead, PipelineEvent, WebhookDelivery
 from app.services.settings import load_webhook_url
-from app.webhooks.payload import WebhookLead, build_payload, build_test_payload, shape_for_host
+from app.webhooks.payload import (
+    WebhookLead,
+    build_payload,
+    build_test_payload,
+    shape_for_host,
+)
 from app.webhooks.sender import HttpSender, SendOutcome, WebhookSender
 
 logger = logging.getLogger(__name__)

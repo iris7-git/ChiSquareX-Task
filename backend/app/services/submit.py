@@ -4,9 +4,8 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.background import spawn
-
-from app.services.deps import PipelineDeps
 from app.schemas import IngestAccepted
+from app.services.deps import PipelineDeps
 from app.services.ingest import ingest_lead
 from app.services.leads import get_snapshot
 from app.services.pipeline import process_lead

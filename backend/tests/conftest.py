@@ -20,13 +20,22 @@ from app.webhooks.testing import NullWebhooks, ScriptedSender, static_url
 
 S6 = "Stage6 test lead"
 
-
 @pytest_asyncio.fixture(autouse=True)
-async def _dispose_engine_after_test():
-    """Each test gets its own event loop; pooled asyncpg connections are bound to the
-    loop that created them, so we drop the pool between tests."""
-    yield
+async def _db_lifecycle():
+    """Ensure no pooled asyncpg connections leak across per-test event loops."""
     await engine.dispose()
+    yield
+    async with SessionLocal() as s:
+        await s.execute(delete(Lead).where(Lead.raw_text.like(f"{S6}%")))
+        await s.commit()
+    await engine.dispose()
+
+# @pytest_asyncio.fixture(autouse=True)
+# async def _dispose_engine_after_test():
+#     """Each test gets its own event loop; pooled asyncpg connections are bound to the
+#     loop that created them, so we drop the pool between tests."""
+#     yield
+#     await engine.dispose()
 
 
 @pytest.fixture(autouse=True)
@@ -41,12 +50,12 @@ def _default_fakes():
         app.dependency_overrides.pop(dep, None)
 
 
-@pytest_asyncio.fixture(autouse=True)
-async def _cleanup_stage6_rows():
-    yield
-    async with SessionLocal() as s:
-        await s.execute(delete(Lead).where(Lead.raw_text.like(f"{S6}%")))
-        await s.commit()
+# @pytest_asyncio.fixture(autouse=True)
+# async def _cleanup_stage6_rows():
+#     yield
+#     async with SessionLocal() as s:
+#         await s.execute(delete(Lead).where(Lead.raw_text.like(f"{S6}%")))
+#         await s.commit()
 
 
 @pytest.fixture

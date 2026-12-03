@@ -17,8 +17,6 @@ from app.services.pipeline import process_lead
 from app.services.review import decide_lead, edit_lead, request_rerun, webhook_event_for
 from app.services.submit import submit_lead
 
-
-
 router = APIRouter(prefix="/api")
 
 Session = Annotated[AsyncSession, Depends(get_session)]

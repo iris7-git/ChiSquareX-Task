@@ -60,17 +60,17 @@ async def test_failed_repair_falls_back_to_second_model():
     assert out.model_used == F and not out.used_safe_default
 
 
-@pytest.mark.parametrize(
-    "kind",
-    [
-        ProviderErrorKind.TIMEOUT,
-        ProviderErrorKind.RATE_LIMITED,
-        ProviderErrorKind.SERVER,
-        ProviderErrorKind.NETWORK,
-        ProviderErrorKind.BLOCKED_OR_EMPTY,
-        ProviderErrorKind.MODEL_NOT_FOUND,
-    ],
-)
+# @pytest.mark.parametrize(
+#     "kind",
+#     [
+#         ProviderErrorKind.TIMEOUT,
+#         ProviderErrorKind.RATE_LIMITED,
+#         ProviderErrorKind.SERVER,
+#         ProviderErrorKind.NETWORK,
+#         ProviderErrorKind.BLOCKED_OR_EMPTY,
+#         ProviderErrorKind.MODEL_NOT_FOUND,
+#     ],
+# )
 @pytest.mark.parametrize(
     "kind",
     [

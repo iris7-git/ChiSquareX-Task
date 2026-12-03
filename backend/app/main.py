@@ -12,7 +12,9 @@ from app.config import get_settings
 from app.db import get_session
 from app.errors import ApiError, api_error_handler, validation_error_handler
 from app.routers import ingest, leads
-from app.routers import settings as settings_routes     # `settings` is already a variable here
+from app.routers import (
+    settings as settings_routes,  # `settings` is already a variable here
+)
 
 settings = get_settings()
 

@@ -6,13 +6,10 @@ from typing import Any
 from sqlalchemy import update
 
 from app.background import spawn
-from app.services.deps import PipelineDeps
-
 from app.config import get_settings
 from app.db import SessionLocal
-from app.enrichment.service import Enricher, EnrichmentOutcome, degraded_outcome
+from app.enrichment.service import EnrichmentOutcome, degraded_outcome
 from app.extraction.chain import ExtractionChain, ExtractionOutcome
-from app.extraction.provider import LLMProvider
 from app.models import Lead, PipelineEvent
 from app.routing import (
     AUTO_CONFIDENCE,
@@ -20,6 +17,7 @@ from app.routing import (
     PIPELINE_FAILED_REASON,
     route,
 )
+from app.services.deps import PipelineDeps
 from app.trace import TraceEvent
 
 logger = logging.getLogger(__name__)

@@ -8,7 +8,13 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Lead, PipelineEvent, WebhookDelivery
-from app.schemas_leads import DeliveryOut, LeadDetail, LeadList, LeadListItem, TraceEventOut
+from app.schemas_leads import (
+    DeliveryOut,
+    LeadDetail,
+    LeadList,
+    LeadListItem,
+    TraceEventOut,
+)
 
 StatusFilter = Literal["ALL", "AUTO_QUALIFIED", "NEEDS_REVIEW", "APPROVED", "REJECTED"]
 COUNT_KEYS = ("ALL", "AUTO_QUALIFIED", "NEEDS_REVIEW", "APPROVED", "REJECTED")

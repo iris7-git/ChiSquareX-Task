@@ -22,7 +22,7 @@ def resolver_for(mapping):
 
 def make(handler, mapping=None):
     return HttpSender(
-        resolver=resolver_for(mapping or {"hooks.example.test": [PUBLIC]}),
+        resolver=resolver_for(mapping if mapping is not None else {"hooks.example.test": [PUBLIC]}),
         transport=httpx.MockTransport(handler),
     )
 

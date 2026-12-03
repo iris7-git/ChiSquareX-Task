@@ -7,8 +7,7 @@ from app.enrichment.ssrf import FetchError, UnsafeTargetError, validate_url
 from app.main import app
 from app.routers.settings import get_preflight
 from app.services.settings import load_webhook_url, save_webhook_url
-from app.webhooks.service import WebhookService, get_webhook_service
-from app.webhooks.testing import ScriptedSender, fail_outcome, static_url
+from app.webhooks.testing import fail_outcome
 
 
 @pytest_asyncio.fixture(autouse=True)

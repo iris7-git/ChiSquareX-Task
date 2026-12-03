@@ -4,7 +4,11 @@ from datetime import UTC, datetime
 import pytest
 
 from app.webhooks.payload import (
-    WebhookLead, build_payload, build_test_payload, shape_for_host, summary_text,
+    WebhookLead,
+    build_payload,
+    build_test_payload,
+    shape_for_host,
+    summary_text,
 )
 
 LID = uuid.UUID("11111111-1111-1111-1111-111111111111")
@@ -12,14 +16,14 @@ DID = uuid.UUID("22222222-2222-2222-2222-222222222222")
 
 
 def lead(**o):
-    base = dict(
-        id=LID, source="email", status="AUTO_QUALIFIED",
-        created_at=datetime(2026, 12, 3, 10, 0, tzinfo=UTC),
-        extracted={"contact_name": "Neha", "email": "neha@freightpulse.com", "company_name": "FreightPulse",
+    base = {
+        "id": LID, "source": "email", "status": "AUTO_QUALIFIED",
+        "created_at": datetime(2026, 12, 3, 10, 0, tzinfo=UTC),
+        "extracted": {"contact_name": "Neha", "email": "neha@freightpulse.com", "company_name": "FreightPulse",
                    "intent": "SALES", "urgency": "HIGH", "confidence_score": 0.92, "summary": "wants a call"},
-        enrichment={"domain_valid": True}, routing_reason="Auto-qualified: ...",
-        reviewed_by=None, reviewed_at=None, review_note=None,
-    )
+        "enrichment": {"domain_valid": True}, "routing_reason": "Auto-qualified: ...",
+        "reviewed_by": None, "reviewed_at": None, "review_note": None,
+    }
     base.update(o)
     return WebhookLead(**base)
 

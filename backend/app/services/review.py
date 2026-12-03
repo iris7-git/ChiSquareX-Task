@@ -87,7 +87,7 @@ async def edit_lead(session: AsyncSession, enricher: Enricher, lead_id: uuid.UUI
     if re_enrich:  # a fixed email must not be approved against stale DNS results
         try:
             outcome = await enricher.enrich(new)
-        except Exception:
+        except Exception: # noqa: BLE001
             outcome = degraded_outcome()
         values["enrichment"] = outcome.result.model_dump(mode="json")
         events += [TraceEvent(e.stage, e.ok, {**e.detail, "trigger": "review_edit"}) for e in outcome.events]

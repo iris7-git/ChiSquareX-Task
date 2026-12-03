@@ -18,8 +18,6 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
-import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
 
 
